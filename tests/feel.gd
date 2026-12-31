@@ -200,7 +200,7 @@ func _ready() -> void:
 	for i in 60 * 60:
 		await get_tree().process_frame
 		if i % 1800 == 1799:              # try the other fighter too
-			w.me.next_kind = (w.me.kind + 1) % 6
+			w.me.next_kind = (w.me.kind + 1) % Cfg.fighters.size()
 			w.new_round()
 		if i == 1800: Cfg.shake = 0.6
 		for f2 in w.fighters.values():
@@ -212,7 +212,7 @@ func _ready() -> void:
 	ok("hits shake the camera when it is on (peak %.2f)" % most, most > 0.3)
 	ok("our blows pause when they land", paused)
 	ok("the match had every kind of moment %s" % [kinds.keys()], kinds.has_all(["act", "hit", "shot", "pop", "dead", "thing", "phase"]))
-	ok("every sound exists (%d in the bank)" % Sfx.bank.size(), Sfx.missing.is_empty() and Sfx.bank.size() == 51)
+	ok("every sound exists (%d in the bank)" % Sfx.bank.size(), Sfx.missing.is_empty() and Sfx.bank.size() == 60)
 	await training(w, v)
 	print("%d failed" % bad)
 	get_tree().quit(1 if bad else 0)

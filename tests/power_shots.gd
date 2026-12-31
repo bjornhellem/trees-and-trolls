@@ -10,7 +10,9 @@ func _ready() -> void:
 		["shard", 1, Fighter.ATTACK, 12, false, 9.0], ["decoy", 1, Fighter.A1, 12, false, 8.0], ["whirlwind", 1, Fighter.A2, 45, true, 8.0], ["sapbomb", 1, Fighter.A3, 45, true, 5.0], ["sapburst", 1, Fighter.A3, 172, true, 5.0], ["flying", 1, Fighter.ULT, 34, false, 8.0],
 		["skip", 2, Fighter.A1, 19, false, 9.0], ["hook", 2, Fighter.A2, 12, false, 12.0], ["mushroom", 2, Fighter.A3, 40, true, 8.0], ["wolves", 2, Fighter.ULT, 55, true, 12.0], ["wolves2", 2, Fighter.ULT, 62, false, 12.0], ["punch2", 0, Fighter.ATTACK, 14, true, 5.0], ["punch3", 3, Fighter.ATTACK, 17, false, 3.0], ["punch4", 5, Fighter.ATTACK, 10, true, 5.0], ["rush", 3, Fighter.ATTACK, 4, true, 9.0], ["claw", 5, Fighter.ATTACK, 11, false, 5.0], ["cone", 2, Fighter.ATTACK, 17, false, 9.0], ["finisher", 4, Fighter.ATTACK, 22, false, 5.0], ["fault", 3, Fighter.A1, 48, true, 8.0],
 		["toll", 3, Fighter.A2, 40, true, 4.0], ["mirror", 3, Fighter.A3, 30, false, 6.0], ["dig", 3, Fighter.ULT, 60, false, 9.0], ["burst", 3, Fighter.ULT, 210, false, 5.0], ["heal", 4, Fighter.A1, 70, false, 7.0], ["reel", 4, Fighter.A2, 24, false, 8.0],
-		["sapling", 4, Fighter.A3, 60, true, 8.0], ["cage", 4, Fighter.ULT, 80, true, 5.0], ["trap", 5, Fighter.A1, 40, true, 3.6], ["rootwall", 5, Fighter.A2, 45, true, 9.0], ["thorn", 5, Fighter.A3, 19, false, 9.0], ["tangle", 5, Fighter.ULT, 60, true, 5.0]]
+		["sapling", 4, Fighter.A3, 60, true, 8.0], ["cage", 4, Fighter.ULT, 80, true, 5.0], ["trap", 5, Fighter.A1, 40, true, 3.6], ["rootwall", 5, Fighter.A2, 45, true, 9.0], ["thorn", 5, Fighter.A3, 19, false, 9.0], ["tangle", 5, Fighter.ULT, 60, true, 5.0],
+		["breath", 6, Fighter.A1, 50, false, 5.0], ["breath2", 6, Fighter.A1, 45, true, 5.0], ["frozen", 6, Fighter.A1, 95, true, 4.5], ["slide", 6, Fighter.A2, 70, false, 14.0], ["icicle", 6, Fighter.A3, 52, false, 6.0], ["icicle2", 6, Fighter.A3, 64, true, 7.0], ["avalanche", 6, Fighter.ULT, 62, false, 12.0], ["avalanche2", 6, Fighter.ULT, 75, true, 12.0], ["punch5", 6, Fighter.ATTACK, 14, true, 5.0],
+		["berry", 7, Fighter.ATTACK, 17, false, 9.0], ["flock", 7, Fighter.A1, 40, false, 9.0], ["bunches", 7, Fighter.A2, 40, true, 9.0], ["ward", 7, Fighter.A3, 45, false, 8.0], ["ward2", 7, Fighter.A3, 45, true, 7.0], ["thunder", 7, Fighter.ULT, 72, true, 8.0], ["thunder2", 7, Fighter.ULT, 109, false, 8.0]]
 	for n in list.size():
 		var c: Array = list[n]
 		if OS.get_environment("PART") not in ["", str(n % 3)] or OS.get_environment("ONLY") not in ["", c[0]]: continue
@@ -46,7 +48,7 @@ func _ready() -> void:
 			await ticks(3)
 			who.brain.bits = c[2]
 			await ticks(3)
-			who.brain.bits = Fighter.JUMP if c[0] == "flying" else 0
+			who.brain.bits = Fighter.JUMP if c[0] == "flying" else (Fighter.FWD if c[0] == "slide" else 0)
 			if c[0] == "slam":
 				await ticks(38)
 				who.brain.bits = Fighter.ATTACK

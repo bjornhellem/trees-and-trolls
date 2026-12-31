@@ -52,5 +52,23 @@
       {"name": "Thorn", "kind": "shot", "shape": "thorn", "cd": 6, "windup": 0.2, "speed": 40, "grav": 2, "r": 0.25, "dmg": 16, "knock": 3, "root": 0.6, "text": "a sharp shot that pins a rival for a moment"},
       {"name": "Tangle", "kind": "zone", "windup": 0.5, "r": 7, "time": 4, "dmg": 6, "slow": 0.8, "root": 1.8, "text": "roots hold and hurt everyone around you"}],
     "slam": {"name": "Ground slam", "kind": "slam", "windup": 0, "dmg": 15, "range": 3.2, "arc": 180, "knock": 9, "stun": 0.35},
-    "rush": {"name": "Pounce", "kind": "rush", "windup": 0.2, "dmg": 16, "speed": 17, "range": 2.2, "arc": 70, "knock": 12, "stun": 0.3}}
+    "rush": {"name": "Pounce", "kind": "rush", "windup": 0.2, "dmg": 16, "speed": 17, "range": 2.2, "arc": 70, "knock": 12, "stun": 0.3}},
+  {"id": "frost_troll", "name": "Frost Troll", "side": "troll", "hp": 250, "speed": 6.8, "accel": 27, "brake": 28, "air": 13, "land": 0.6, "jump": 8.2, "jumps": 1, "radius": 0.72, "height": 2.7, "eye": 2.25, "dodge_cd": 2.0, "knock_taken": 0.6, "strength": "Bitter cold: every blow chills, and a chilled rival freezes solid", "weakness": "Needs time: the cold wears off when the blows stop",
+    "attack": {"name": "Ice claws", "kind": "melee", "windup": 0.17, "gap": 0.27, "range": 2.7, "arc": 60, "lunge": 10.5, "combo": [{"dmg": 12, "knock": 3, "chill": 17}, {"dmg": 12, "knock": 3, "chill": 17}, {"dmg": 20, "knock": 9, "stun": 0.3, "chill": 24}]},
+    "abilities": [
+      {"name": "Frost breath", "text": "breathe cold on rivals until they freeze solid; a hard blow then shatters the ice", "kind": "breath", "cd": 9, "windup": 0.25, "time": 1.0, "dmg": 2, "chill": 16, "range": 7, "arc": 28, "every": 0.1},
+      {"name": "Ice slide", "text": "glide fast and leave ice behind you that rivals slip on", "kind": "skate", "cd": 10, "windup": 0.05, "time": 2.6, "speed": 12.5, "r": 1.5, "stay": 5},
+      {"name": "Icicle", "text": "grows in the air above a rival, then falls", "kind": "icicle", "cd": 7, "windup": 0.25, "range": 18, "arc": 20, "wait": 0.75, "r": 1.6, "dmg": 20, "chill": 25},
+      {"name": "Avalanche", "text": "a wall of snow sweeps rivals away and freezes them", "kind": "avalanche", "windup": 0.6, "time": 2.4, "speed": 11, "r": 4.5, "dmg": 24}],
+    "slam": {"name": "Ground slam", "kind": "slam", "windup": 0, "dmg": 18, "range": 3.8, "arc": 180, "knock": 9, "stun": 0.35, "chill": 20},
+    "rush": {"name": "Ice ram", "kind": "rush", "windup": 0.2, "dmg": 17, "speed": 15, "range": 2.3, "arc": 70, "knock": 12, "stun": 0.3, "chill": 15}},
+  {"id": "rowan", "name": "Rowan", "side": "tree", "hp": 145, "speed": 7.1, "accel": 31, "brake": 38, "air": 17, "land": 0.8, "jump": 8.5, "jumps": 1, "radius": 0.48, "height": 2.35, "eye": 1.98, "dodge_cd": 1.5, "knock_taken": 1.15, "strength": "Guardian: heals, and keeps rivals away", "weakness": "Berries fly slowly and in a curve",
+    "attack": {"name": "Berries", "kind": "shot", "shape": "berry", "windup": 0.14, "gap": 0.36, "speed": 34, "grav": 9, "r": 0.24, "lift": 0.05, "combo": [{"dmg": 9, "knock": 1.5, "splash": 1.3}, {"dmg": 9, "knock": 1.5, "splash": 1.3}, {"dmg": 14, "knock": 5, "splash": 1.8}]},
+    "abilities": [
+      {"name": "Waxwings", "text": "five birds circle you, and one dives at a rival each time you attack", "kind": "flock", "cd": 12, "windup": 0.2, "time": 10, "count": 5, "shape": "bird", "speed": 21, "r": 0.3, "dmg": 6, "knock": 1, "range": 24, "arc": 40},
+      {"name": "Berry bunches", "text": "three bunches that heal you when you pick them up, if nobody tramples them first", "kind": "berries", "cd": 13, "windup": 0.2, "time": 12, "heal": 11},
+      {"name": "Rowan ring", "text": "a ring of berries that no rival can step into", "kind": "ward", "cd": 12, "windup": 0.15, "time": 3.5, "r": 3.4, "dmg": 6},
+      {"name": "Thor's tree", "text": "lightning strikes at every rival again and again; keep moving to escape it", "kind": "thunder", "windup": 0.5, "count": 7, "every": 0.6, "wait": 0.6, "r": 1.7, "dmg": 13}],
+    "slam": {"name": "Ground slam", "kind": "slam", "windup": 0, "dmg": 12, "range": 3.0, "arc": 180, "knock": 9, "stun": 0.35},
+    "rush": {"name": "Crown butt", "kind": "rush", "windup": 0.2, "dmg": 14, "speed": 16, "range": 2.1, "arc": 70, "knock": 12, "stun": 0.3}}
 ]

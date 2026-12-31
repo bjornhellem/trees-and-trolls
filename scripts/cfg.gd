@@ -1,8 +1,8 @@
 extends Node
 ## Fighter data, saved settings and command line options.
-const PROTOCOL := 5
+const PROTOCOL := 6
 const MAX_PLAYERS := 4
-const MODES := ["Free-for-all", "Trees vs Trolls", "Duel"]
+const MODES := ["Free-for-all", "Trees vs Trolls", "Duel", "Every fighter"]
 const PATH := "user://settings.cfg"
 
 var fighters: Array = []
@@ -10,6 +10,7 @@ var args := {}
 var player_name := "Player"
 var fighter := 0
 var mode := 0
+var camp := 0             # trolls or trees, in "Every fighter"
 var size := 4
 var map := 0              # 0 is a new one every match
 var sens := 1.0
@@ -35,7 +36,8 @@ func _ready() -> void:
 	if not args.has("fresh") and c.load(PATH) == OK:
 		player_name = clean(str(c.get_value("g", "name", player_name)), 16)
 		fighter = clampi(int(c.get_value("g", "fighter", 0)), 0, fighters.size() - 1)
-		mode = clampi(int(c.get_value("g", "mode", 0)), 0, 2)
+		mode = clampi(int(c.get_value("g", "mode", 0)), 0, MODES.size() - 1)
+		camp = clampi(int(c.get_value("g", "camp", 0)), 0, 1)
 		size = clampi(int(c.get_value("g", "size", 4)), 2, MAX_PLAYERS)
 		map = pick(int(c.get_value("g", "map", 0)))
 		sens = clampf(float(c.get_value("g", "sens", 1.0)), 0.1, 4.0)
@@ -52,7 +54,8 @@ func _ready() -> void:
 		news = bool(c.get_value("g", "news", true))
 	if args.has("name"): player_name = clean(args.name, 16)
 	if args.has("fighter"): fighter = clampi(int(args.fighter), 0, fighters.size() - 1)
-	if args.has("mode"): mode = clampi(int(args.mode), 0, 2)
+	if args.has("mode"): mode = clampi(int(args.mode), 0, MODES.size() - 1)
+	if args.has("camp"): camp = clampi(int(args.camp), 0, 1)
 	if args.has("map"): map = pick(int(args.map))
 	if args.has("plain"): gfx = 0
 	if args.has("gfx"): gfx = clampi(int(args.gfx), 0, 4)
@@ -67,7 +70,7 @@ func save() -> void:
 	if args.has("fresh"):
 		return
 	var c := ConfigFile.new()
-	for kv in [["name", player_name], ["fighter", fighter], ["mode", mode], ["size", size], ["map", map], ["sens", sens], ["ip", last_ip],
+	for kv in [["name", player_name], ["fighter", fighter], ["mode", mode], ["camp", camp], ["size", size], ["map", map], ["sens", sens], ["ip", last_ip],
 			["volume", volume], ["shake", shake], ["sway", sway], ["stick", stick], ["rumble", rumble], ["gfx", gfx], ["fps", fps_show], ["limit", fps_max], ["news", news]]:
 		c.set_value("g", kv[0], kv[1])
 	c.save(PATH)

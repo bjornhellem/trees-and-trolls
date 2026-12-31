@@ -62,6 +62,19 @@ static func fire(w: World, f: Fighter, d: Dictionary, a: int) -> void:
 				w.emit("vine", [f.slot, -1, f.eye() + f.look() * float(d.range)])
 		"hook":
 			if f.hook_t > 0: w.emit("vine", [f.slot, -1, f.eye() + f.velocity * f.hook_t])
+		"avalanche": w.add_thing("avalanche", f, a, w.ground(f.global_position + fwd * 1.5), f.yaw, d.r, d.time)
+		"ward": w.add_thing("ward", f, a, here, f.yaw, d.r, d.time)
+		"berries":
+			for i in 3:
+				w.add_thing("bunch", f, a, w.ground(f.global_position + fwd.rotated(Vector3.UP, (i - 1) * 1.1) * 2.6), f.yaw + i, 0.6, d.time)
+		"icicle":
+			var v := near(w, f, d.range, d.arc)
+			var at: Vector3 = v.global_position if v else Vector3.INF
+			if v == null:
+				var q := w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(f.eye(), f.eye() + f.look() * float(d.range), 1))
+				at = q.position if q else f.global_position + f.look() * Vector3(1, 0, 1) * float(d.range) * 0.6
+			aim(w, f, d, w.ground(at), "icicle")
+		"thunder": w.storms.append({f=f, d=d, n=int(d.count), t=0.0})
 		"fault": w.faults.append({f=f, d=d, at=here, dir=fwd, n=int(d.count), t=0.0, done={}})
 
 ## The rival closest to where we look.
@@ -75,6 +88,55 @@ static func near(w: World, f: Fighter, reach: float, arc: float) -> Fighter:
 			angle = f.look().angle_to(to)
 			best = v
 	return best
+
+## The cold creeps into somebody; at 100 they freeze solid.
+static func chill(w: World, v: Fighter, much: float) -> void:
+	if v.ice > 0 or v.chill < 0 or v.giant > 0 or not v.alive: return
+	v.chill += much
+	if v.chill < 100: return
+	v.chill = -70.0
+	v.ice = 1.5
+	v.act = 0
+	v.storm_t = 0.0
+	v.blocking = false
+	w.emit("freeze", [v.slot])
+
+## Something will come down here in a moment: a mark on the ground gives people time to get away.
+static func aim(w: World, f: Fighter, d: Dictionary, at: Vector3, what: String) -> void:
+	w.strikes.append({f=f, d=d, at=at, t=float(d.wait), what=what})
+	w.emit("aimed", [at, what, float(d.r), float(d.wait)])
+
+static func run_strikes(w: World) -> void:
+	for r in w.storms.duplicate():
+		r.t -= Fighter.TICK
+		if r.t > 0: continue
+		r.t = r.d.every
+		r.n -= 1
+		if r.n < 0 or not is_instance_valid(r.f) or not r.f.alive:
+			w.storms.erase(r)
+			continue
+		for v in w.fighters.values():
+			if w.hostile(r.f, v): aim(w, r.f, r.d, w.ground(v.global_position), "bolt")
+	for r in w.strikes.duplicate():
+		r.t -= Fighter.TICK
+		if r.t > 0: continue
+		w.strikes.erase(r)
+		w.emit("strike", [r.at, r.what, float(r.d.r)])
+		if not is_instance_valid(r.f): continue
+		for v in w.fighters.values():
+			var to: Vector3 = v.global_position - r.at
+			if w.hostile(r.f, v) and Vector2(to.x, to.z).length() < float(r.d.r) + v.rad() * 0.5 and (r.what == "bolt" or absf(to.y) < 3):
+				w.hurt(v, r.f, r.d.dmg, Vector3(to.x, 0, to.z).normalized() * 3 + Vector3.UP * 4, {stun=0.25, thing=true, chill=r.d.get("chill", 0)}, r.at, r.d.has("cd"))
+
+## A waxwing leaves the flock and dives at a rival.
+static func send_bird(w: World, f: Fighter) -> void:
+	for d in f.def.abilities:
+		if d.kind != "flock": continue
+		var v := near(w, f, d.range, d.arc)
+		if v == null: return
+		f.birds -= 1
+		var at := f.eye() + Basis(Vector3.UP, f.yaw) * Vector3(1.2 if int(f.birds) % 2 else -1.2, 0.5, 0)
+		w.launch(f, d, d, at, ((v.middle() - at).normalized() + Vector3.UP * 0.35).normalized() * float(d.speed), 0.0, v.slot)
 
 ## Whoever was carrying v lets go.
 static func drop(w: World, v: Fighter) -> void:
@@ -125,6 +187,13 @@ static func tick(w: World, f: Fighter) -> void:
 			w.emit("boom", [f.middle(), "crash"])
 		elif f.grounded and f.thrown < 0.9:
 			f.thrown = 0.0
+	# Breathing frost, and sliding on ice.
+	if f.storm_t > 0 and w.tick % 6 == 0:
+		for d in f.def.abilities:
+			if d.kind != "breath": continue
+			for v in w.in_front(f, d.range, d.arc): w.hurt(v, f, d.dmg, Vector3.ZERO, d)
+	if f.skate_t > 0 and f.grounded and w.tick % 10 == 0:
+		w.add_thing("ice", f, 3, w.ground(f.global_position), f.yaw, f.info(3).r, f.info(3).stay)
 	# A sap bomb bursts.
 	if f.sap_n >= 0 and f.sap_t <= 0:
 		var by: Fighter = w.fighters.get(f.sap_by)
@@ -179,7 +248,7 @@ static func move(w: World, g: Dictionary) -> bool:
 	var dir := Basis(Vector3.UP, g.yaw) * Vector3.FORWARD
 	var up := Vector3.UP * maxf(0.9, float(g.r))
 	var next: Vector3 = g.at + dir * float(g.speed) * Fighter.TICK
-	if not w.clear(g.at + up, next + up + dir * float(g.r)):
+	if g.kind != "avalanche" and not w.clear(g.at + up, next + up + dir * float(g.r)):
 		return false
 	var land := w.ground(next)
 	if land.y < next.y - 0.05:      # rolls down and falls, but does not climb walls
@@ -211,6 +280,38 @@ static func run(w: World, id: int, g: Dictionary) -> void:
 					var carry := Basis(Vector3.UP, g.yaw) * Vector3.FORWARD * float(g.speed) + Vector3(to.x, 0, to.z) * 3
 					v.velocity = Vector3(carry.x, 5.0 if -to.y < 3 else 0.0, carry.z)
 					v.grounded = false
+		"avalanche":
+			for v in w.fighters.values():
+				var to: Vector3 = Basis(Vector3.UP, g.yaw).inverse() * (v.global_position - g.at)
+				if not v.alive or v.team == g.team or v.dig_t > 0 or v.giant > 0 or absf(to.x) > float(g.r) + v.rad() or absf(to.z) > 1.8 or to.y < -2 or to.y > 2.5: continue
+				if not g.done.has(v.slot):
+					g.done[v.slot] = true
+					w.hurt(v, owner, g.d.dmg, Vector3.ZERO, {thing=true}, g.at, g.charge)
+				if v.dodge_t <= 0 and v.ice <= 0 and v.chill >= 0:
+					var way := Basis(Vector3.UP, g.yaw) * Vector3.FORWARD * float(g.speed)
+					v.velocity = Vector3(way.x, maxf(v.velocity.y, 1.0), way.z)
+					v.grounded = false
+					chill(w, v, 140 * Fighter.TICK)
+		"ward":
+			for v in w.fighters.values():
+				var to: Vector3 = v.global_position - g.at
+				if not v.alive or v.team == g.team or v.dig_t > 0 or v.held > 0 or absf(to.y) > 4 or Vector2(to.x, to.z).length() > float(g.r) + v.rad(): continue
+				var out := Vector3(to.x, 0, to.z).normalized() if Vector2(to.x, to.z).length() > 0.1 else Basis(Vector3.UP, g.yaw) * Vector3.FORWARD
+				if not g.done.has(v.slot):
+					g.done[v.slot] = true
+					w.hurt(v, owner, g.d.dmg, Vector3.ZERO, {thing=true}, g.at, g.charge)
+				v.dash_t = 0.0
+				v.hook_t = 0.0
+				v.velocity = Vector3(out.x * 9, v.velocity.y, out.z * 9)
+		"bunch":
+			for v in w.fighters.values():
+				if not v.alive or v.dig_t > 0 or v.global_position.distance_to(g.at) > 0.75 + v.rad(): continue
+				var friend: bool = v.team == g.team
+				if friend and v.hp >= float(v.def.hp): continue
+				if friend: v.hp = minf(v.def.hp, v.hp + float(g.d.heal))
+				w.emit("eat", [g.at, v.slot, friend])
+				g.t = 0.0
+				break
 		"shroom":
 			for v in w.fighters.values():
 				if v.alive and v.team != g.team and g.t < g.done.get(v.slot, 99.0) - 0.8 and v.global_position.distance_to(g.at) < g.r + v.rad() + 0.3:

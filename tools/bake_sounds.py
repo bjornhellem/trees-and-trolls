@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Makes every sound in sounds/ from noise and sine waves. Run: python3 tools/bake_sounds.py"""
-import math, os, random, struct, wave
+import math, os, random, struct, sys, wave
 from concurrent.futures import ProcessPoolExecutor
 SR = 22050
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sounds")
@@ -97,6 +97,15 @@ S = {
  "dig": (.8, [noise(.9, 700, 180, 1.2, 2.5, .03), grains(.9, 55, 320, .5, size=.04)]),
  "coin": (.5, [tone(.35, 1250, 1250, .6, 6, harm=(1, .5, .3)), tone(.5, 1670, 1670, .6, 6, harm=(1, .5, .3), at=.08)]),
  "mirror": (.7, [tone(.4, 700, 980, .7, 5, harm=(1, .6, .5, .3)), noise(.08, 5000, 2500, .6, 6)]),
+ "ice": (.7, [grains(.22, 26, 3200, .5), tone(.25, 1900, 1300, .4, 6, harm=(1, .5, .4)), noise(.1, 7000, 3000, .5, 6, high=1500)]),
+ "freeze": (.85, [grains(.6, 60, 2600, .35), tone(.7, 900, 2100, .45, 2, .05, .03, 23, (1, .5, .3)), noise(.6, 3000, 8000, .6, high=1500, swell=True)]),
+ "shatter": (.95, [grains(.7, 90, 2800, .5), noise(.3, 9000, 2500, 1, 5, high=1200), tone(.4, 1500, 700, .4, 5, harm=(1, .6, .5)), tone(.25, 180, 60, .8, 6)]),
+ "breath": (.75, [noise(1.3, 1500, 4200, 1, high=700, swell=True), noise(1.2, 400, 700, .6, high=100, swell=True)]),
+ "avalanche": (1., [noise(2.8, 220, 420, 1.6, .8, .5, high=30), noise(2.6, 1800, 900, .5, 1, .4, high=500), grains(2.6, 90, 170, .4, size=.06)]),
+ "bird": (.45, [tone(.09, 3300, 4100, .6, 2, .01, .03, 60), tone(.1, 3900, 3200, .6, 2, .01, .03, 60, at=.11), tone(.14, 3500, 4300, .5, 2, .01, .04, 60, at=.23)]),
+ "flutter": (.55, [noise(.07, 900, 2000, .9, high=300, at=i * .085, swell=True) for i in range(6)]),
+ "berry": (.6, [noise(.1, 1600, 500, .9, 6), tone(.12, 420, 150, .7, 5, .004, .2, 30), grains(.09, 6, 900, .3)]),
+ "thunder": (1., [noise(.12, 10000, 4000, 1.6, 4, high=600), noise(1.9, 900, 90, 1.5, 2.6, .01), tone(1.0, 70, 26, 1.2, 3), grains(1.6, 40, 130, .4, at=.15, size=.06)]),
  "click": (.4, [grains(.03, 3, 1200, .8, size=.02)]),
 }
 
@@ -114,4 +123,4 @@ def bake(name):
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     with ProcessPoolExecutor(4) as p:
-        print("  ".join(p.map(bake, S)))
+        print("  ".join(p.map(bake, [n for n in S if len(sys.argv) < 2 or n in sys.argv[1:]])))

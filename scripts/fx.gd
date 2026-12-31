@@ -2,7 +2,7 @@ class_name Fx
 extends Node3D
 ## Effects made of small building blocks: smoke, leaves, rocks, drops, waves, swipes, cracks and stains,
 ## and what can be seen on a fighter while something is going on (rooted, marked, flying ...).
-const PROP_STYLE := {"boulder": 3, "shard": 1, "thorn": 2, "spike": 3, "plate": 3, "claw": 2, "sapling": 2, "giant": 2, "rootwall": 2, "root": 2}
+const PROP_STYLE := {"boulder": 3, "shard": 1, "thorn": 2, "spike": 3, "plate": 3, "claw": 2, "sapling": 2, "giant": 2, "rootwall": 2, "root": 2, "ice": 3}
 const EARTH := Color(0.36, 0.29, 0.21)
 const DUST := Color(0.62, 0.58, 0.5)
 const GOLD := Color(0.98, 0.72, 0.16)
@@ -21,7 +21,7 @@ func _ready() -> void:
 	arc()
 	cone()
 	for s in [-1, 1]: wing(s)
-	for p in ["boulder", "stone", "skip", "shard", "thorn", "needle", "sap", "pinecone", "claw", "coin", "spike", "mound", "plate", "shroom", "sapling", "giant", "rootwall", "root"]:
+	for p in ["boulder", "stone", "skip", "shard", "thorn", "needle", "sap", "pinecone", "claw", "coin", "spike", "mound", "plate", "shroom", "sapling", "giant", "rootwall", "root", "berry", "bunch", "bird", "wing", "ice", "snow"]:
 		made["mesh " + p] = load("res://models/prop_%s.res" % p)
 	made["mesh wolf"] = load("res://models/wolf.res")
 	for q in ["wave", "slash", "thrust", "swirl", "shield"]: made["shader " + q] = load("res://shaders/%s.gdshader" % q)
@@ -32,7 +32,7 @@ func warm(cam: Camera3D) -> void:
 	cam.add_child(n)
 	n.position = Vector3(0, 0, -1)
 	n.scale = Vector3.ONE * 0.001
-	for p in ["boulder", "stone", "sap", "shard", "thorn", "giant"]: prop(p, n)
+	for p in ["boulder", "stone", "sap", "shard", "thorn", "giant", "ice", "snow", "bird", "bunch"]: prop(p, n)
 	var pine := Body.jointed("wolf", Body.paint_of(0))
 	n.add_child(pine)
 	for see in [0.0, 0.93]:      # hidden fighters are drawn in another way
@@ -405,8 +405,11 @@ func nature(id: String, at: Vector3, way: Vector3, n: int, speed: float) -> void
 		"bridge_troll":
 			bits("drop", at, Color(0.62, 0.8, 0.9), {n = n + 5, speed = speed, size = 0.05, life = 0.5, dir = way, spread = 30.0, radius = 0.15})
 			bits("rock", at, Color.WHITE, {n = n / 2 + 1, speed = speed, size = 0.045, life = 0.5, dir = way, spread = 25.0, radius = 0.15})
+		"frost_troll":
+			bits("streak", at, Color(0.8, 0.95, 1, 0.8), {n = n, speed = speed, size = 0.025, life = 0.35, dir = way, spread = 26.0, radius = 0.15})
+			bits("soft", at, Color(0.9, 0.96, 1, 0.45), {n = n / 2 + 1, speed = speed * 0.6, size = 0.3, grow = 2.0, life = 0.5, grav = -0.3, damp = speed, dir = way, spread = 28.0})
 		_:
-			var pick: Array = {"old_spruce": [Color(0.2, 0.42, 0.2), Color(0.5, 0.7, 0.35)], "twisted_pine": [Color(0.7, 0.42, 0.24), Color(0.4, 0.58, 0.28)], "birch": [Color(0.95, 0.92, 0.82), GOLD]}.get(id, [Color(0.55, 0.36, 0.2), Color(0.5, 0.62, 0.25)])
+			var pick: Array = {"rowan": [Color(0.85, 0.25, 0.08), Color(0.98, 0.65, 0.2)], "old_spruce": [Color(0.2, 0.42, 0.2), Color(0.5, 0.7, 0.35)], "twisted_pine": [Color(0.7, 0.42, 0.24), Color(0.4, 0.58, 0.28)], "birch": [Color(0.95, 0.92, 0.82), GOLD]}.get(id, [Color(0.55, 0.36, 0.2), Color(0.5, 0.62, 0.25)])
 			bits("leaf", at, pick[0], {n = n + 2, speed = speed, size = 0.11, life = 0.6, grav = -3.0, damp = speed * 0.8, dir = way, spread = 26.0, radius = 0.15, col2 = pick[1]})
 
 ## The swipe of a blow from the side or, for the last one in a combo (i = 2), from above.
@@ -453,7 +456,7 @@ func moon(at: Vector3, yaw: float) -> void:
 
 ## What a shot leaves behind it on its way.
 func trail(shot: Node3D, what: String, r: float) -> void:
-	var col: Color = {"shard": Color(0.96, 0.93, 0.8), "sap": GOLD, "stone": Color(0.62, 0.45, 0.28), "skip": Color(0.7, 0.87, 0.95), "thorn": Color(0.55, 0.75, 0.35), "needle": Color(0.5, 0.75, 0.35)}.get(what, DUST)
+	var col: Color = {"shard": Color(0.96, 0.93, 0.8), "sap": GOLD, "stone": Color(0.62, 0.45, 0.28), "skip": Color(0.7, 0.87, 0.95), "thorn": Color(0.55, 0.75, 0.35), "needle": Color(0.5, 0.75, 0.35), "berry": Color(0.95, 0.4, 0.12), "bird": Color(0.85, 0.72, 0.6)}.get(what, DUST)
 	var tube := Body.rod(r * 0.75, 0.0, r * (16 if what != "stone" else 9))
 	tube.cap_top = false
 	var mat := shader("swirl", Color(col, 0.75))
@@ -463,7 +466,7 @@ func trail(shot: Node3D, what: String, r: float) -> void:
 	m.rotation.x = -PI / 2
 	if what == "skip":       # water off a river stone
 		bits("drop", Vector3.ZERO, Color(0.7, 0.87, 0.95), {n = 14, speed = 1.0, size = 0.045, life = 0.4, grav = -8.0, radius = r, loop = true, to = shot})
-	elif what in ["stone", "thorn"]:
+	elif what in ["stone", "thorn", "berry"]:
 		bits("leaf", Vector3.ZERO, col, {n = 6, speed = 0.6, size = 0.08, life = 0.5, grav = -2.0, loop = true, to = shot, col2 = Color(0.45, 0.6, 0.25)})
 	elif what == "sap":
 		bits("glow", Vector3.ZERO, col, {n = 12, speed = 0.6, size = r * 0.9, life = 0.4, grav = -2.0 if what == "sap" else 0.0, loop = true, to = shot})
@@ -480,6 +483,54 @@ func aura(slot: int, what: String, on: bool, make: Callable) -> Node3D:
 		auras[key].queue_free()
 		auras.erase(key)
 	return auras.get(key)
+
+## A waxwing that beats its wings: child 0 the body, then two wings.
+static func bird(to: Node3D, at := Vector3.ZERO, size := 1.0) -> Node3D:
+	var n := Node3D.new()
+	n.position = at
+	n.scale = Vector3.ONE * size
+	to.add_child(n)
+	prop("bird", n)
+	for s in [1, -1]: prop("wing", n, Vector3(0.05 * s, 0.03, -0.03)).scale.x = s
+	return n
+
+static func flap(n: Node3D, t: float) -> void:
+	for i in 2: n.get_child(1 + i).rotation.z = (0.25 + 0.85 * sin(t * 26)) * (1 if i == 0 else -1)
+
+## A bolt from the sky, jagged and bright for a moment.
+func bolt(at: Vector3) -> void:
+	var n := Node3D.new()
+	add_child(n)
+	n.global_position = at
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.97, 0.8)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var paths := [[Vector3.ZERO, 16, 0.075], [Vector3(0, 7, 0), 5, 0.035], [Vector3(0, 12, 0), 5, 0.035]]
+	for p in paths:
+		var a: Vector3 = p[0]
+		for i in int(p[1]):
+			var b := a + Vector3(randf_range(-0.7, 0.7), 1.5 if p[0] == Vector3.ZERO else -0.8, randf_range(-0.7, 0.7)) + (Vector3.ZERO if p[0] == Vector3.ZERO else Vector3(0.7 * signf(p[0].y - 10), 0, 0))
+			var m := shape(Body.rod(p[2], p[2], a.distance_to(b) * 1.03), mat, (a + b) / 2, n)
+			m.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
+			a = b
+	light(at + Vector3.UP * 2, Color(0.85, 0.9, 1), 14, 18, 0.35)
+	flash(at + Vector3.UP * 0.5, Color(1, 0.95, 0.8), 3.0)
+	var t := n.create_tween()
+	t.tween_interval(0.07)
+	t.tween_property(mat, "albedo_color:a", 0.25, 0.05)
+	t.tween_property(mat, "albedo_color:a", 1.0, 0.03)
+	t.tween_property(mat, "albedo_color:a", 0.0, 0.22)
+	t.tween_callback(n.queue_free)
+
+## Splinters of ice and a puff of snow.
+func splinters(at: Vector3, n: int, speed: float) -> void:
+	bits("rock", at, Color(1.6, 2.1, 2.4), {n = n, speed = speed, size = 0.09, life = 0.8, spread = 180.0, radius = 0.4})
+	bits("streak", at, Color(0.8, 0.95, 1, 0.8), {n = n / 2 + 1, speed = speed * 1.2, size = 0.03, life = 0.35, grav = -4.0, spread = 180.0, radius = 0.3})
+	snow(at, n / 2 + 3, speed * 0.4)
+
+func snow(at: Vector3, n: int, speed: float, size := 0.6) -> void:
+	bits("soft", at, Color(0.93, 0.97, 1, 0.6), {n = n, speed = speed, size = size, grow = 2.0, life = 0.8, grav = 0.0, damp = speed, spread = 180.0, radius = 0.4})
 
 func roots(n: Node3D, r: float, count: int, size: float) -> void:
 	for i in count:
@@ -585,6 +636,35 @@ func follow(dt: float, bodies: Dictionary) -> void:
 				for i in 2:
 					n.get_child(i).scale = Vector3.ONE * 1.35
 					n.get_child(i).rotation = Vector3(0, (0.3 + 0.55 * sin(life * 11)) * (1 if i else -1), 0)
+		n = aura(f.slot, "ice", up and f.ice > 0 and not own, func(q):
+			for i in 7: prop("ice", q, Vector3(sin(i * TAU / 7), 0, cos(i * TAU / 7)) * wide * 0.8, tall * (0.42 + 0.2 * (i * 3 % 4) / 3.0)).rotation = Vector3(0.12 * cos(i * TAU / 7), i * 1.7, -0.12 * sin(i * TAU / 7))
+			bits("star", Vector3.UP * tall * 0.5, Color(0.8, 0.95, 1), {n = 8, speed = 0.2, size = 0.2, life = 0.8, grav = 0.0, radius = wide + 0.3, loop = true, to = q}))
+		if n: n.global_position = here
+		n = aura(f.slot, "chill", up and f.chill > 25 and f.ice <= 0 and not own, func(q):
+			bits("soft", Vector3.ZERO, Color(0.85, 0.95, 1, 0.5), {n = 10, speed = 0.4, size = 0.35, life = 0.9, grav = -0.6, radius = wide, loop = true, to = q}))
+		if n: n.global_position = here + Vector3.UP * tall * 0.6
+		n = aura(f.slot, "breath", up and f.storm_t > 0, func(q):
+			var d: Dictionary = f.info(2)
+			bits("soft", Vector3.ZERO, Color(0.86, 0.95, 1, 0.16 if own else 0.5), {n = 26 if own else 46, speed = float(d.range) * 2.3, size = 0.3, grow = 5.0, life = 0.5, grav = 0.0, dir = Vector3.FORWARD, spread = float(d.arc) * 0.6, damp = 6.0, loop = true, to = q})
+			bits("streak", Vector3.ZERO, Color(0.8, 0.95, 1, 0.8), {n = 26, speed = float(d.range) * 2.6, size = 0.022, life = 0.4, grav = 0.0, dir = Vector3.FORWARD, spread = float(d.arc) * 0.6, loop = true, to = q}))
+		if n:
+			n.global_position = here + Vector3.UP * (float(f.def.eye) - 0.25) + f.look() * (wide * 0.9 if not own else 0.5)
+			n.global_basis = Basis.from_euler(Vector3(f.pitch, f.yaw, 0))
+		n = aura(f.slot, "skate", up and f.skate_t > 0, func(q):
+			bits("soft", Vector3.UP * 0.15, Color(0.92, 0.97, 1, 0.55), {n = 16, speed = 1.6, size = 0.4, grow = 2.0, life = 0.6, grav = 0.3, spread = 70.0, radius = 0.4, loop = true, to = q})
+			bits("streak", Vector3.UP * 0.1, Color(0.8, 0.95, 1, 0.8), {n = 12, speed = 4.0, size = 0.02, life = 0.35, spread = 60.0, radius = 0.4, loop = true, to = q}))
+		if n: n.global_position = here
+		n = aura(f.slot, "birds", up and f.birds > 0, func(q):
+			for i in 5: bird(q, Vector3.ZERO, 1.35))
+		if n:
+			n.global_position = here + Vector3.UP * (tall + 0.15 if not own else float(f.def.eye) + 0.45)
+			for i in 5:
+				var a := life * 3.4 + i * TAU / 5
+				var q: Node3D = n.get_child(i)
+				q.visible = i < int(f.birds)
+				q.position = Vector3(sin(a) * 1.5, 0.22 * sin(life * 2.3 + i * 2), cos(a) * 1.5)
+				q.rotation = Vector3(0, a - PI / 2, 0.35)
+				flap(q, life + i * 0.13)
 		n = aura(f.slot, "dig", f.alive and f.dig_t > 0, func(q):
 			if not own: prop("mound", q)
 			bits("soft", Vector3.UP * 0.2, Color(EARTH.lightened(0.2), 0.6), {n = 12, speed = 1.8, size = 0.5, grow = 2.0, life = 0.7, grav = 0.5, spread = 70.0, radius = 0.5, loop = true, to = q})

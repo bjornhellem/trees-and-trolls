@@ -20,13 +20,20 @@ func aim() -> float:
 
 func _physics_process(dt: float) -> void:
 	t += dt
+	if world and not is_instance_valid(world): world = null
+	if Cfg.args.has("over") and get_parent().world and t > float(Cfg.args.over) and Net.is_server():      # the match ends: everybody back to the lobby
+		Cfg.args.erase("go")
+		Net.match_over()
 	if world: humans = maxi(humans, world.human_count())
-	if world == null and get_parent().world:
+	if world == null and get_parent().world and not get_parent().world.is_queued_for_deletion():
 		world = get_parent().world
 		world.sampler = func(): return [Fighter.FWD | Fighter.ATTACK | (Fighter.JUMP if int(t * 2) % 5 == 0 else 0) | (Fighter.TORCH if Engine.get_physics_frames() % 90 == 0 else 0), aim(), 0.0]
 		world.happened.connect(func(type, _a):
 			if type == "hit": hits += 1
 			if type == "spawn": rounds += 1; start = Vector3.INF)
+	if world and Cfg.args.has("late") and t > 6:       # somebody waits in the lobby: a new round lets them in
+		Cfg.args.erase("late")
+		world.new_round()
 	if world and Arena.dark(world.map):
 		for f in world.fighters.values():
 			if f == world.me or f.brain: continue
@@ -37,6 +44,8 @@ func _physics_process(dt: float) -> void:
 		moved = maxf(moved, start.distance_to(world.me.global_position))
 		worst = maxf(worst, world.slip.length())
 	if t > float(Cfg.args.get("time", 14)):
-		var ok := humans == int(Cfg.args.get("expect", 2)) and moved > 2.0 and hits > 0 and (flips > 1 or not (world and Arena.dark(world.map)))
+		var back: bool = not Cfg.args.has("over") or (get_parent().world == null and get_parent().people != null and not Net.lobby.playing and (Net.is_server() or Net.lobby.players.size() == humans))
+		if Cfg.args.has("over"): print("%s %s: back in the lobby" % ["PASS" if back else "FAIL", Cfg.args.check])
+		var ok := back and humans == int(Cfg.args.get("expect", 2)) and moved > 2.0 and hits > 0 and (flips > 1 or not (world and Arena.dark(world.map)))
 		print("%s %s: humans=%d fighters=%d moved=%.1f hits=%d rounds=%d worst_correction=%.2f torches=%d" % ["PASS" if ok else "FAIL", Cfg.args.check, humans, world.fighters.size() if world else 0, moved, hits, rounds, worst, flips])
 		get_tree().quit(0 if ok else 1)

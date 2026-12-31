@@ -6,6 +6,7 @@ uniform int style = 0;        // 0 skin, 1 birch bark, 2 rough bark, 3 stone
 uniform bool arm = false;     // first-person arms run along z instead of y, and are seen close up
 uniform float flash = 0.0;
 uniform float blink = 0.0;
+uniform float cold = 0.0;      // rime on somebody who is freezing
 uniform float eyes = 1.0;      // how much they glow; hardly at all when hiding in the dark
 varying vec3 rest;
 varying float pat;
@@ -61,10 +62,12 @@ void fragment() {
 	c *= mix(1.0, (0.7 + 0.6 * rough_.g) * (0.72 + 0.56 * pore.r), pat * (style == 1 ? 0.45 : 0.9));
 	float glow = smoothstep(0.4, 0.8, UV.x);
 	c = mix(c, vec3(0.05, 0.04, 0.03), glow * blink);
+	float rime = cold * smoothstep(0.75 - cold * 0.8, 0.95 - cold * 0.6, noise(rest * 9.0) * 0.6 + rough_.r * 0.4) * (1.0 - glow);
+	c = mix(c, vec3(0.55, 0.78, 0.9), rime);
 	ALBEDO = c * mix(vec3(0.42, 0.4, 0.55), vec3(1.0), COLOR.a);
 	AO = COLOR.a;
 	AO_LIGHT_AFFECT = 0.25;
-	ROUGHNESS = 0.9;
+	ROUGHNESS = mix(0.9, 0.35, rime);
 	vec3 vnn = normalize(vn);
 	vec3 px = dFdx(VERTEX); vec3 py = dFdy(VERTEX);
 	vec3 r1 = cross(py, vnn); vec3 r2 = cross(vnn, px);

@@ -8,6 +8,8 @@ var status: Label = null
 var list: VBoxContainer = null
 var stage: Stage = null
 var fps: Label
+var people: VBoxContainer = null    # the list in the lobby
+var lobby_was := []
 
 func _ready() -> void:
 	add_child(layer)
@@ -36,6 +38,7 @@ func _ready() -> void:
 		await Updater.install()
 		return
 	Net.joined.connect(func(info): begin(info.mode, info.size, false, false, info.map))
+	Net.lobby_changed.connect(on_lobby)
 	Net.failed.connect(func(why): leave(why))
 	Net.lost.connect(func(why): leave(why))
 	if Cfg.args.has("net-test"):          # tests: what the network looks like from inside the game
@@ -82,16 +85,21 @@ func host() -> void:
 	if Net.host() != OK:
 		title("Could not host: another game is already using port %d." % Net.port)
 		return
-	begin(Cfg.mode, Cfg.size, true)
+	Net.lobby_changed.emit()
 
 func leave(why := "") -> void:
 	Net.close()
+	stop_game()
+	title(why)
+
+func stop_game() -> void:
+	get_tree().paused = false
 	for n in [view, world]:
 		if n:
 			n.queue_free()
 	view = null
 	world = null
-	title(why)
+	Net.world = null
 
 func _unhandled_input(e: InputEvent) -> void:
 	if world and view and ((e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE) or (e is InputEventJoypadButton and e.pressed and (e.button_index == JOY_BUTTON_START or (panel and e.button_index == JOY_BUTTON_B)))):
@@ -122,6 +130,7 @@ func clear_panel() -> void:
 		panel.queue_free()
 	panel = null
 	status = null
+	people = null
 
 ## A menu in the middle of the screen, on a wooden board.
 func box(title_text: String, dim := Color(0.01, 0.03, 0.02, 0.5)) -> VBoxContainer:
@@ -215,6 +224,7 @@ func about(v: VBoxContainer) -> void:
 		var b := button(grid, Cfg.fighters[i].name, func():
 			Cfg.fighter = i
 			show.call()
+			Net.choose()
 			if stage: stage.set_fighter(i))
 		b.toggle_mode = true
 		b.button_group = g
@@ -347,17 +357,111 @@ func big_button(to: Node, t: String, f: Callable) -> void:
 	b.add_theme_font_size_override("font_size", 30)
 	b.custom_minimum_size.y = 62
 
-func match_choices(v: VBoxContainer) -> void:
-	choices(v, "Mode", Cfg.MODES, Cfg.mode, func(i): Cfg.mode = i)
-	choices(v, "Fighters", ["2", "3", "4"], Cfg.size - 2, func(i): Cfg.size = i + 2)
+## What will be played. `again` builds the page anew when another mode needs other choices.
+func match_choices(v: VBoxContainer, again: Callable) -> void:
+	choices(v, "Mode", Cfg.MODES, Cfg.mode, func(i):
+		var other: bool = (Cfg.mode == 3) != (i == 3)
+		Cfg.mode = i
+		changed()
+		if other: again.call(), 2)
+	if Cfg.mode == 3: camp_choice(v)
+	else: choices(v, "Fighters", ["2", "3", "4"], Cfg.size - 2, func(i): Cfg.size = i + 2; changed())
 	choices(v, "Map", Arena.PICK.map(func(m): return Arena.MAPS[m]), Arena.PICK.find(Cfg.map), func(i):
 		Cfg.map = Arena.PICK[i]
+		changed()
 		if stage: stage.set_map(Cfg.map), 2)
-	label(v, "Bots fill the empty places. A duel is always two.", 16, Ui.PALE)
+	label(v, RANKS if Cfg.mode == 3 else "Bots fill the empty places. A duel is always two.", 16, Ui.PALE)
+
+const RANKS := "Every win brings your side its next fighter. The first side to win with all of them wins the match."
+
+## The host changed something while others are looking at the lobby.
+func changed() -> void:
+	if Net.lobby.is_empty() or not Net.is_server(): return
+	Net.lobby.mode = Cfg.mode
+	Net.lobby.size = Cfg.size
+	Net.lobby.map = Cfg.map
+	Net.tell()
+
+func camp_choice(v: VBoxContainer) -> void:
+	var order := label(v, "", 16, Ui.PALE)
+	var show := func(): order.text = "Your fighters: " + ", ".join(World.ranks(Cfg.camp).map(func(k): return Cfg.fighters[k].name)) + "."
+	choices(v, "You are", ["Trolls", "Trees"], Cfg.camp, func(i):
+		Cfg.camp = i
+		show.call()
+		Net.choose())
+	v.move_child(order, -1)
+	show.call()
+
+# --- the lobby ---------------------------------------------------------------
+## Something changed in the lobby, or the match is over.
+func on_lobby() -> void:
+	var l: Dictionary = Net.lobby
+	if l.is_empty(): return
+	if world:
+		if l.playing: return
+		stop_game()
+	if Net.is_server() and not l.playing and l.players.size() >= int(Cfg.args.get("go", 99)):       # tests: start by itself
+		start_lobby()
+		return
+	var now := [l.mode, l.playing, l.size, l.map] if not Net.is_server() else [l.playing]
+	if people == null or now != lobby_was: lobby_page()
+	else: show_people()
+	lobby_was = now
+
+func lobby_page() -> void:
+	var l: Dictionary = Net.lobby
+	var hosting := Net.is_server()
+	var v := page("Lobby", 58)
+	var a := board(v, 520)
+	var p := VBoxContainer.new()
+	p.custom_minimum_size.y = 88
+	a.add_child(p)
+	people = p
+	var b := board(v, 520)
+	if hosting:
+		match_choices(b, lobby_page)
+		var h := row(v, "")
+		big_button(h, "Start the round", start_lobby)
+		button(h, "Leave", func(): Cfg.save(); leave()).size_flags_horizontal = Control.SIZE_SHRINK_END
+		label(v, "Others find this lobby under Play together, or join at: " + ", ".join(addresses()), 16, Ui.PALE)
+	else:
+		label(b, "%s on %s" % [Cfg.MODES[clampi(l.mode, 0, Cfg.MODES.size() - 1)], Arena.MAPS[l.map] if l.map in Arena.PICK else "a surprise map"], 24, Ui.GOLD)
+		if l.mode == 3:
+			camp_choice(b)
+			label(b, RANKS, 16, Ui.PALE)
+		label(b, "They are fighting now. You come in when the next round starts." if l.playing else "The host starts the round. Choose your fighter while you wait.", 18)
+	status = label(v, "", 16, Color(1, 0.8, 0.5))
+	if not hosting: button(v, "Leave the lobby", func(): Cfg.save(); leave())
+	show_people()
+	if Cfg.pad: focus_first.call_deferred()
+
+func show_people() -> void:
+	for c in people.get_children(): c.queue_free()
+	var l: Dictionary = Net.lobby
+	label(people, "%d of %d players" % [l.players.size(), Net.room()], 16, Ui.PALE)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 24)
+	people.add_child(grid)
+	for p in l.players:
+		var who: Dictionary = Cfg.fighters[clampi(p[2], 0, Cfg.fighters.size() - 1)]
+		label(grid, "%s%s:  %s" % [p[1], " (you)" if p[0] == Net.my_id() else "", ("Trolls" if p[3] == 0 else "Trees") if l.mode == 3 else who.name], 17, Ui.GOLD if p[0] == Net.my_id() else Color.WHITE)
+
+func start_lobby() -> void:
+	if Net.lobby.players.size() > Net.room():
+		if status: status.text = "A duel is for two players. Choose another mode."
+		return
+	Cfg.save()
+	Net.lobby.playing = true
+	begin(Net.lobby.mode, Net.lobby.size, true)
+	Net.tell()
+
+func addresses() -> Array:
+	return Array(IP.get_local_addresses()).filter(func(i): return i.count(".") == 3 and not i.begins_with("127.") and not i.begins_with("169.254."))
 
 func play() -> void:
 	var v := page("Play alone", 58)
-	match_choices(board(v, 520))
+	match_choices(board(v, 520), play)
 	big_button(v, "Start the fight", func(): Cfg.save(); begin(Cfg.mode, Cfg.size, true))
 	button(v, "Back", func(): Cfg.save(); title())
 	if Cfg.pad: focus_first.call_deferred()
@@ -373,10 +477,10 @@ func together() -> void:
 	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	n.text_changed.connect(func(t): Cfg.player_name = Cfg.clean(t, 16))
 	h.add_child(n)
-	match_choices(a)
-	button(a, "Host a game on this network", func(): Cfg.save(); if not no_network(): host())
+	label(a, "Open a lobby and wait for the others, or join a lobby somebody else has opened.", 16, Ui.PALE)
+	big_button(a, "Open a lobby", func(): Cfg.save(); if not no_network(): host())
 	var b := board(v, 520)
-	button(b, "Find games on this network", search)
+	button(b, "Find lobbies on this network", search)
 	var roll := ScrollContainer.new()       # many games must not push the page apart
 	roll.custom_minimum_size.y = 84
 	b.add_child(roll)
@@ -416,15 +520,15 @@ func connect_to(address: String) -> void:
 
 func search() -> void:
 	if no_network(): return
-	status.text = "Looking for games..."
+	status.text = "Looking for lobbies..."
 	var games: Array[Dictionary] = await Net.find_games()
 	if status == null:
 		return
 	for c in list.get_children():
 		c.queue_free()
-	status.text = "" if games.size() else "No games found. Check that both computers are on the same network, or type the host's IP address."
+	status.text = "" if games.size() else "No lobbies found. Check that both computers are on the same network, or type the host's IP address."
 	for g in games:
-		button(list, "%s:  %s, %d of %d players" % [g.name, Cfg.MODES[g.mode], g.players, 2 if g.mode == 2 else Cfg.MAX_PLAYERS], func(): connect_to(g.address))
+		button(list, "%s:  %s, %d of %d%s" % [g.name, Cfg.MODES[g.mode], g.players, 2 if g.mode == 2 else Cfg.MAX_PLAYERS, ", fighting now" if g.playing else ""], func(): connect_to(g.address))
 
 func pause() -> void:
 	view.set_locked(false)
@@ -434,23 +538,24 @@ func pause() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	view.process_mode = Node.PROCESS_MODE_PAUSABLE
-	fighter_picker(v, func():
+	if world.mode == 3: label(v, RANKS, 18, Ui.PALE)
+	else: fighter_picker(v, func():
 		Cfg.save()
 		if world.training:
 			world.me.next_kind = Cfg.fighter
 			world.reset_training()
 			return
-		if Net.is_server(): world.choose(Net.my_id(), Cfg.fighter)
-		else: Net.pick.rpc_id(1, Cfg.fighter))
+		if Net.online: Net.choose()
+		else: world.choose(1, Cfg.fighter))
 	if world.training:
 		choices(v, "Dummy is", Cfg.fighters.map(func(d): return d.name), world.dummy.kind, func(i): world.dummy.next_kind = i; world.reset_training())
 		choices(v, "Dummy", Dummy.DOES, world.dummy.brain.does, func(i): world.dummy.brain.does = i)
 		choices(v, "Cooldowns", ["Off", "On"], 0 if world.free_cast else 1, func(i): world.free_cast = i == 0)
-	else:
+	elif world.mode != 3:
 		label(v, "A new fighter joins from the next round.", 16, Color(0.7, 0.75, 0.7))
 	if Net.online and Net.is_server():
-		var ips := Array(IP.get_local_addresses()).filter(func(i): return i.count(".") == 3 and not i.begins_with("127.") and not i.begins_with("169.254."))
-		label(v, "Others can join at: " + ", ".join(ips), 17, Color(0.8, 0.88, 0.8))
+		label(v, "Others can join at: " + ", ".join(addresses()), 17, Color(0.8, 0.88, 0.8))
+		button(v, "End the match and go back to the lobby", Net.match_over)
 	button(v, "Back to the fight", resume)
 	if Cfg.pad: focus_first.call_deferred()
 	button(v, "Settings and controls", func(): options(true))

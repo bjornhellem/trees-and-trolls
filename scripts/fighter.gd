@@ -7,7 +7,7 @@ const GRAVITY := 22.0
 const DODGE_TIME := 0.28
 const DODGE_SPEED := 14.0
 const TICK := 1.0 / 60.0
-const N := 45            # floats per fighter in a snapshot
+const N := 50            # floats per fighter in a snapshot
 
 var world
 var slot := 0
@@ -16,6 +16,7 @@ var pname := ""
 var kind := 0
 var next_kind := 0
 var team := 0
+var camp := 0             # the side somebody chose for "Every fighter": 0 trolls, 1 trees
 var def: Dictionary
 var kills := 0
 var brain = null
@@ -41,7 +42,7 @@ var wait := 0.0          # pause before the next action
 var combo := 0
 var combo_t := 0.0
 var dash_t := 0.0
-var storm_t := 0.0
+var storm_t := 0.0       # breathing frost
 var root := 0.0          # held in place, but still able to fight
 var armor_t := 0.0
 var heal_t := 0.0
@@ -57,6 +58,11 @@ var hook_t := 0.0
 var toll_t := 0.0
 var dig_t := 0.0
 var torch := false       # lit, on maps that are dark
+var chill := 0.0         # 100 is frozen; below 0 the cold does not bite for a while
+var ice := 0.0           # frozen solid
+var skate_t := 0.0
+var birds := 0.0         # waxwings around us
+var birds_t := 0.0
 var acts := 0            # counts finished actions, so views can animate them
 
 # Host: commands waiting to run. Drawing: last two positions.
@@ -107,6 +113,7 @@ func spawn(p: Vector3, y: float) -> void:
 	root = 0.0; armor_t = 0.0; heal_t = 0.0; last_by = -1
 	fear = 0.0; held = 0.0; held_by = -1; carry = 0.0; giant = 0.0; veil = 0.0; sap_t = 0.0; sap_n = -1; fly_t = 0.0
 	hook_t = 0.0; toll_t = 0.0; dig_t = 0.0; dug = false; thrown = 0.0
+	chill = 0.0; ice = 0.0; skate_t = 0.0; birds = 0.0; birds_t = 0.0
 	torch = world != null and Arena.dark(world.map)
 	resize()
 	cds = [0.0, 0.0, 0.0]
@@ -174,7 +181,9 @@ func step(bits: int, y: float, p: float, dt: float) -> void:
 	root = maxf(0, root - dt); armor_t = maxf(0, armor_t - dt); heal_t = maxf(0, heal_t - dt)
 	fear = maxf(0, fear - dt); held = maxf(0, held - dt); carry = maxf(0, carry - dt); giant = maxf(0, giant - dt)
 	veil = maxf(0, veil - dt); sap_t = maxf(0, sap_t - dt); toll_t = maxf(0, toll_t - dt)
-	fly_t = maxf(0, fly_t - dt)
+	fly_t = maxf(0, fly_t - dt); ice = maxf(0, ice - dt); skate_t = maxf(0, skate_t - dt); birds_t = maxf(0, birds_t - dt)
+	chill = move_toward(chill, 0, (9 if chill > 0 else 14) * dt)
+	if birds_t <= 0: birds = 0.0
 	if dig_t > 0:
 		dig_t = maxf(0, dig_t - dt)
 		if bits & ATTACK and dig_t < 2.4:      # come up early
@@ -203,8 +212,9 @@ func step(bits: int, y: float, p: float, dt: float) -> void:
 		combo_t -= dt
 		if combo_t <= 0:
 			combo = 0
-	if stun > 0:
+	if stun > 0 or ice > 0:
 		bits = 0
+		skate_t = 0.0
 		act = 0
 		storm_t = 0.0
 		heal_t = 0.0
@@ -231,6 +241,7 @@ func step(bits: int, y: float, p: float, dt: float) -> void:
 		var top: float = def.speed
 		if dig_t > 0: top = 12.0
 		if carry > 0: top *= 0.8
+		if skate_t > 0: top = 12.5
 		if blocking: top *= 0.45
 		if bits & BACK: top *= 0.75       # nobody outruns a charge while walking backwards
 		if slow > 0: top *= 0.5
@@ -242,6 +253,7 @@ func step(bits: int, y: float, p: float, dt: float) -> void:
 		if world: want += Arena.current(world.map, global_position)
 		# Faster than walking means we were launched: slide instead of stopping at once.
 		var rate := (22.0 if grounded else 6.0) if flat.length() > top + 1.0 or stun > 0 else push_rate(bits, dir)
+		if grounded and world and world.icy(self): rate *= 0.14
 		flat = flat.move_toward(want, rate * dt)
 		velocity.x = flat.x
 		velocity.z = flat.z
@@ -378,8 +390,13 @@ func finish(dir: Vector3) -> void:
 		dig_t = d.time
 		dug = true
 		set_solid()
-	elif d.kind == "storm":
+	elif d.kind == "breath":
 		storm_t = d.time
+	elif d.kind == "skate":
+		skate_t = d.time
+	elif d.kind == "flock":
+		birds = d.count
+		birds_t = d.time
 	elif d.kind == "armor":
 		armor_t = d.time
 	elif d.kind == "heal":
@@ -391,7 +408,7 @@ func pack() -> PackedFloat32Array:
 	var v := velocity
 	return PackedFloat32Array([slot, float(alive), q.x, q.y, q.z, v.x, v.y, v.z, yaw, pitch, hp, guard, ult, float(grounded), jumps,
 		float(blocking), dodge_t, dodge_cd, stun, slow, cds[0], cds[1], cds[2], act, act_t, wait, combo + combo_t / 10.0, dash_t, storm_t, acts, root, armor_t, heal_t,
-		fear, held, held_by, carry, giant, veil, sap_t, fly_t, hook_t, toll_t, dig_t, float(torch)])
+		fear, held, held_by, carry, giant, veil, sap_t, fly_t, hook_t, toll_t, dig_t, float(torch), chill, ice, skate_t, birds, birds_t])
 
 func unpack(a: PackedFloat32Array, o: int, own: bool) -> void:
 	var was := alive
@@ -417,6 +434,7 @@ func unpack(a: PackedFloat32Array, o: int, own: bool) -> void:
 	fear = a[o + 33]; held = a[o + 34]; held_by = int(a[o + 35]); carry = a[o + 36]; giant = a[o + 37]; veil = a[o + 38]
 	sap_t = a[o + 39]; fly_t = a[o + 40]; hook_t = a[o + 41]; toll_t = a[o + 42]; dig_t = a[o + 43]
 	torch = a[o + 44] > 0.5
+	chill = a[o + 45]; ice = a[o + 46]; skate_t = a[o + 47]; birds = a[o + 48]; birds_t = a[o + 49]
 	if solid != (dig_t > 0 or held > 0):
 		set_solid()
 	if grown != (giant > 0):

@@ -120,7 +120,7 @@ func decide(w, dt: float) -> Array:
 			charge = 0.25
 		elif gap < 3.5 and f.grounded: bits |= Fighter.JUMP
 	if charge > 0: return [careful(w, bits | Fighter.ATTACK, y), y, p]
-	if f.ult >= 100 and gap < {"cage": 5.0, "giant": 9.0, "zone": 5.0}.get(f.def.abilities[3].kind, 16.0): bits |= Fighter.ULT
+	if f.ult >= 100 and gap < {"cage": 5.0, "giant": 9.0, "zone": 5.0, "avalanche": 12.0}.get(f.def.abilities[3].kind, 16.0): bits |= Fighter.ULT
 	for i in 3:
 		var d: Dictionary = f.def.abilities[i]
 		if f.cds[i] > 0 or randf() > 2.0 * dt:
@@ -143,6 +143,12 @@ func decide(w, dt: float) -> Array:
 			"heal": good = f.hp < float(f.def.hp) * 0.6 and (gap > 5 or f.hp < float(f.def.hp) * 0.35)
 			"armor": good = gap < 3 or (target.def.attack.kind == "shot" and gap < 18)
 			"zone": good = gap < float(d.r) * 0.7
+			"breath": good = gap < 5
+			"skate": good = gap > 5
+			"icicle": good = gap < 15 and (target.ice > 0 or randf() < 0.5)
+			"flock": good = gap < 18
+			"berries": good = f.hp < float(f.def.hp) * 0.75
+			"ward": good = gap < 2.5
 			"trap": good = gap < 8
 			"wall": good = gap > 6 and gap < 14 and target.def.attack.kind == "shot" and randf() < 0.15
 			_: good = gap < float(d.get("range", 4)) * 0.85

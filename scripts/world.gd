@@ -13,6 +13,8 @@ var random_map := false
 var arena := {}          # what Arena.build made
 var things := {}         # id -> zones, traps and root walls
 var faults: Array = []
+var strikes: Array = []  # icicles and lightning on their way down
+var storms: Array = []
 var timber: Array = []   # trees about to fall, in the deep forest
 var timber_t := 8.0
 var dummy: Fighter = null
@@ -59,8 +61,8 @@ func load_map(m: int) -> void:
 
 # --- players ---------------------------------------------------------------
 func start(local := true) -> void:
-	if local:
-		add_fighter(1, Cfg.player_name, Cfg.fighter)
+	if Net.online: seat()
+	elif local: add_fighter(1, Cfg.player_name, Cfg.fighter).camp = Cfg.camp
 	if training:
 		dummy = add_fighter(0, "Dummy", 1 if me.next_kind == 0 else 0)
 		dummy.brain = Dummy.new(dummy)
@@ -70,9 +72,6 @@ func start(local := true) -> void:
 
 func human_count() -> int:
 	return fighters.values().filter(func(f): return f.peer != 0).size()
-
-func max_humans() -> int:
-	return 2 if mode == 2 else Cfg.MAX_PLAYERS
 
 func by_peer(id: int) -> Fighter:
 	for f in fighters.values():
@@ -109,21 +108,17 @@ func remove(f: Fighter) -> void:
 		me = null
 	f.queue_free()
 
-func admit(id: int, pname: String, kind: int) -> void:
-	if free_slot() < 0:
-		for f in fighters.values():
-			if f.peer == 0:
-				remove(f)
-				break
-	var soon := human_count() < 3 or phase == COUNTDOWN or clock > ROUND_TIME - 20
-	add_fighter(id, pname, kind)
-	Net.welcome.rpc_id(id, {mode=mode, size=size, map=map})
-	# The round starts over for a newcomer, unless a full fight is well under way.
-	if soon and phase in [COUNTDOWN, FIGHT]:
-		new_round()
-	else:
-		send_roster()
-		Net.ev.rpc_id(id, "phase", [phase, clock, message])
+## Everybody in the lobby who is not in the fight yet comes in now.
+func seat() -> void:
+	for p in Net.lobby.players:
+		if by_peer(p[0]): continue
+		if free_slot() < 0:
+			var bots := fighters.values().filter(func(f): return f.peer == 0)
+			if bots.is_empty(): return
+			remove(bots[0])
+		var f := add_fighter(p[0], p[1], p[2])
+		f.camp = p[3]
+		if f.peer > 1: Net.welcome.rpc_id(f.peer, {mode=mode, size=size, map=map})
 
 func drop_player(id: int) -> void:
 	var f := by_peer(id)
@@ -131,9 +126,10 @@ func drop_player(id: int) -> void:
 		remove(f)
 		send_roster()
 
-func choose(id: int, kind: int) -> void:
+func choose(id: int, kind: int, camp := 0) -> void:
 	var f := by_peer(id)
 	if f:
+		if Net.online: f.camp = clampi(camp, 0, 1)
 		f.next_kind = clampi(kind, 0, Cfg.fighters.size() - 1)
 
 func side(k: int) -> int:
@@ -178,6 +174,8 @@ func clear_field() -> void:
 		emit("gone", [t])
 	rains.clear()
 	faults.clear()
+	strikes.clear()
+	storms.clear()
 	timber.clear()
 	timber_t = 8.0
 
@@ -192,18 +190,19 @@ func new_match() -> void:
 
 func new_round() -> void:
 	clear_field()
+	if Net.online: seat()
 	fill_with_bots()
 	var order := spawns.duplicate()
-	if mode != 1:
+	if not sides():
 		order.shuffle()
 	var used := [0, 0]
 	var places := []
 	var i := 0
 	for f in fighters.values():
-		f.setup(f.next_kind)
-		f.team = side(f.kind) if mode == 1 else 10 + f.slot
+		f.setup(rank(f.camp) if mode == 3 else f.next_kind)
+		f.team = f.camp if mode == 3 else side(f.kind) if mode == 1 else 10 + f.slot
 		var p: Vector3
-		if mode == 1:       # the two sides start at opposite ends
+		if sides():         # the two sides start at opposite ends
 			p = Vector3([-2.5, 2.5, -7.5, 7.5][used[f.team] % 4], 0.1, arena.side if f.team == 0 else -arena.side)
 			used[f.team] += 1
 		elif fighters.size() == 2:
@@ -218,9 +217,33 @@ func new_round() -> void:
 	emit("spawn", places)
 	set_phase(COUNTDOWN, 3.0, "")
 
+## Trolls on one side and trees on the other.
+func sides() -> bool:
+	return mode in [1, 3]
+
+## "Every fighter": all the trolls, or all the trees, in the order they are played.
+static func ranks(s: int) -> Array:
+	return range(Cfg.fighters.size()).filter(func(k): return Cfg.fighters[k].side == ("troll" if s == 0 else "tree"))
+
+## Who a side plays now: every win brings the next one.
+func rank(s: int) -> int:
+	var all := ranks(s)
+	return all[mini(wins.get(s, 0), all.size() - 1)]
+
+## Rounds to win the match.
+func goal() -> int:
+	return ranks(0).size() if mode == 3 else WINS
+
 func fill_with_bots() -> void:
 	var total := 2 if mode == 2 else size
 	var humans := fighters.values().filter(func(f): return f.peer != 0)
+	var camps := [0, 0]
+	if mode == 3:           # as many on each side
+		for f in humans: camps[f.camp] += 1
+		if camps.max() >= Cfg.MAX_PLAYERS:
+			humans.back().camp = 1 - humans.back().camp
+			camps = [1, 3] if camps[0] == 0 else [3, 1]
+		total = mini(Cfg.MAX_PLAYERS, 2 * maxi(1, camps.max()))
 	var bots := fighters.values().filter(func(f): return f.peer == 0)
 	while bots.size() > maxi(0, total - humans.size()):
 		remove(bots.pop_back())
@@ -241,6 +264,11 @@ func fill_with_bots() -> void:
 			var s := 0 if n[0] <= n[1] else 1
 			b.next_kind = kind_for(s)
 			n[s] += 1
+	if mode == 3:
+		for b in bots:
+			b.camp = 0 if camps[0] <= camps[1] else 1
+			camps[b.camp] += 1
+			b.next_kind = rank(b.camp)
 	for b in bots:
 		b.pname = "%s (bot %d)" % [Cfg.fighters[b.next_kind].name, b.slot + 1]
 
@@ -254,7 +282,7 @@ func set_phase(p: int, t: float, msg: String) -> void:
 	emit("phase", [p, t, msg])
 
 func team_name(t: int) -> String:
-	if mode == 1:
+	if sides():
 		return "Trolls" if t == 0 else "Trees"
 	return fighters[t - 10].pname if fighters.has(t - 10) else "?"
 
@@ -272,10 +300,13 @@ func check_round() -> void:
 	if best < 0:
 		set_phase(ROUND_END, 3.5, "Nobody is left standing")
 		return
+	var who: String = Cfg.fighters[rank(best)].name if mode == 3 else ""
 	wins[best] = wins.get(best, 0) + 1
 	send_roster()
-	if wins[best] >= WINS:
-		set_phase(MATCH_END, 7.0, "%s won the match!" % team_name(best))
+	if wins[best] >= goal():
+		set_phase(MATCH_END, 7.0, ("%s have won with every fighter!" if mode == 3 else "%s won the match!") % team_name(best))
+	elif mode == 3:
+		set_phase(ROUND_END, 4.5, "%s won with %s. Next: %s" % [team_name(best), who, Cfg.fighters[rank(best)].name])
 	else:
 		set_phase(ROUND_END, 3.5, "%s won the round" % team_name(best))
 
@@ -317,13 +348,12 @@ func host_tick() -> void:
 				var c: Array = f.queue.pop_front()
 				f.last_seq = c[0]
 				run(f, c[1], c[2], c[3])
-		if f.alive and f.storm_t > 0 and tick % maxi(1, int(float(f.info(5).get("every", 0.1)) * 60)) == 0:
-			shoot(f, f.info(5), f.info(5))
 		if f.alive:
 			Powers.tick(self, f)
 			surroundings(f)
 	run_things()
 	Powers.run_faults(self)
+	Powers.run_strikes(self)
 	if map in [1, 6] and phase == FIGHT: run_timber()
 	rains = rains.filter(func(r): return is_instance_valid(r.f) and not r.f.is_queued_for_deletion())
 	for r in rains.duplicate():
@@ -341,7 +371,10 @@ func host_tick() -> void:
 			if training: training_tick()
 			else: check_round()
 		ROUND_END: if clock <= 0: new_round()
-		MATCH_END: if clock <= 0: new_match()
+		MATCH_END:
+			if clock <= 0:
+				if Net.online: Net.match_over()      # everybody goes back to the lobby
+				else: new_match()
 	if Net.online and tick % 2 == 0:
 		var data := PackedFloat32Array([tick, 0, clock])
 		for f in fighters.values():
@@ -369,6 +402,14 @@ func bouncy(f: Fighter) -> bool:
 		if g.kind == "shroom" and f.global_position.distance_to(g.at) < g.r + 0.5: return true
 	return false
 
+## Ice that a rival left behind: no grip. The same on every computer.
+func icy(f: Fighter) -> bool:
+	for g in things.values():
+		if g.kind == "ice" and absf(f.global_position.y - g.at.y) < 1.0 and Vector2(f.global_position.x - g.at.x, f.global_position.z - g.at.z).length() < g.r:
+			var by: Fighter = fighters.get(g.slot)
+			if by and by.team != f.team: return true
+	return false
+
 func hook_point(f: Fighter, reach: float) -> Vector3:
 	var q := PhysicsRayQueryParameters3D.create(f.eye(), f.eye() + f.look() * reach, 3)
 	q.exclude = [f.get_rid()]
@@ -389,6 +430,7 @@ func fire(f: Fighter, a: int, i: int) -> void:
 		hurt(f, who, pay, Vector3.ZERO, {thing=true, toll=true}, Vector3.INF, false)
 		if who and who.alive: who.hp = minf(who.def.hp, who.hp + pay)
 		if not f.alive: return
+	if a == 1 and f.birds > 0: Powers.send_bird(self, f)
 	match str(d.kind):
 		"melee", "rush", "burst", "hurl", "slam":
 			var hits := in_front(f, d.range, d.arc)
@@ -532,16 +574,12 @@ func in_front(f: Fighter, reach: float, arc: float) -> Array:
 
 func shoot(f: Fighter, d: Dictionary, hit: Dictionary, side_angle := 0.0) -> void:
 	var dir := f.look()
-	var right := Basis(Vector3.UP, f.yaw) * Vector3.RIGHT
-	if d.kind == "storm":
-		var s := deg_to_rad(float(d.spread))
-		dir = (dir + right * randf_range(-s, s) + Vector3.UP * randf_range(-s, s)).normalized()
 	dir = (dir.rotated(Vector3.UP, side_angle) + Vector3.UP * float(d.get("lift", 0))).normalized()
 	launch(f, d, hit, f.eye() + Vector3.DOWN * 0.1, dir * float(d.speed), float(d.get("grav", 0)))
 
-func launch(f: Fighter, d: Dictionary, hit: Dictionary, at: Vector3, vel: Vector3, grav: float) -> void:
+func launch(f: Fighter, d: Dictionary, hit: Dictionary, at: Vector3, vel: Vector3, grav: float, home := -1) -> void:
 	shot_id += 1
-	emit("shot", [shot_id, f.slot, str(d.shape), at, vel, grav, float(d.r)])
+	emit("shot", [shot_id, f.slot, str(d.shape), at, vel, grav, float(d.r), home])
 	shots[shot_id].hit = hit
 	shots[shot_id].charge = d.has("cd") or d.has("combo")   # ultimates do not recharge themselves
 	shots[shot_id].team = f.team
@@ -551,6 +589,10 @@ func move_shots() -> void:
 		var s: Dictionary = shots[id]
 		s.life -= DT
 		s.vel.y -= s.grav * DT
+		var prey: Fighter = fighters.get(s.home)
+		if prey and prey.alive and prey.dig_t <= 0:      # birds follow
+			var speed: float = (s.vel as Vector3).length()
+			s.vel = (s.vel as Vector3).move_toward((prey.middle() - s.pos).normalized() * speed, 70 * DT).normalized() * speed
 		var a: Vector3 = s.pos
 		var b: Vector3 = a + s.vel * DT
 		s.last = a
@@ -670,6 +712,10 @@ func hurt(v: Fighter, by: Fighter, dmg: float, push: Vector3, fx: Dictionary, fr
 		push *= 0.2
 	if v.sap_t > 0 and by and by.slot == v.sap_by and not fx.has("thing") and not fx.has("stick"):
 		v.sap_n = mini(8, v.sap_n + 1)
+	if v.ice > 0 and dmg >= 8 and not fx.has("cold"):
+		dmg *= 1.8
+		v.ice = 0.0
+		emit("shatter", [v.slot])
 	if blocked:
 		v.guard -= dmg * 1.6 * float(v.def.get("guard", 1.0))
 		dmg *= 0.2
@@ -682,6 +728,7 @@ func hurt(v: Fighter, by: Fighter, dmg: float, push: Vector3, fx: Dictionary, fr
 	else:
 		v.stun = maxf(v.stun, float(fx.get("stun", 0)))
 		v.slow = maxf(v.slow, float(fx.get("slow", 0)))
+		if fx.has("chill"): Powers.chill(self, v, fx.chill)
 		if fx.has("fear"):
 			v.fear = maxf(v.fear, fx.fear)
 			v.storm_t = 0.0
@@ -737,7 +784,7 @@ func on_event(type: String, a: Array) -> void:
 			if not Net.is_server() and me and a[0] == me.slot:
 				return
 		"shot":
-			shots[a[0]] = {owner=a[1], shape=a[2], pos=a[3], last=a[3], vel=a[4], grav=a[5], r=a[6], life=3.0}
+			shots[a[0]] = {owner=a[1], shape=a[2], pos=a[3], last=a[3], vel=a[4], grav=a[5], r=a[6], home=a[7], life=3.0}
 		"pop":
 			happened.emit(type, a)
 			shots.erase(a[0])
@@ -745,7 +792,7 @@ func on_event(type: String, a: Array) -> void:
 		"map":
 			load_map(a[0])
 		"thing":
-			things[a[0]] = {kind=a[1], slot=a[2], at=a[3], yaw=a[4], r=a[5], t=a[6], beat=0.0, done={}, hp=0.0, speed={"roll": 15.0, "twister": 9.0}.get(a[1], 0.0)}
+			things[a[0]] = {kind=a[1], slot=a[2], at=a[3], yaw=a[4], r=a[5], t=a[6], beat=0.0, done={}, hp=0.0, speed={"roll": 15.0, "twister": 9.0, "avalanche": 11.0}.get(a[1], 0.0)}
 			if a[1] == "wall":
 				things[a[0]].body = Arena.solid(self, a[3] + Vector3.UP * 1.4, Vector3(6, 3, 0.8), Basis(Vector3.UP, a[4]))
 			if a[1] == "cage":

@@ -559,6 +559,117 @@ Mesh twisted_pine(Model &m) {
 	return o;
 }
 
+/// A long, sharp piece of ice from a to b.
+void ice(Model &m, int bone, V a, V b, float r) { m.C(bone, METAL, a, mix(a, b, .45f), r, r * .8f, .012f); m.C(bone, METAL, mix(a, b, .42f), b, r * .78f, r * .06f, .01f); }
+
+Mesh frost_troll(Model &m) {
+	m.name = "frost_troll"; paint(m); m.rough = .022f; m.freq = 7; m.cell = .028f;
+	m.colour[SKIN] = hex(0x6f93a8); m.colour[DARK] = hex(0x2d4658); m.colour[NOSE] = hex(0x8fa9c4); m.colour[METAL] = hex(0xb9e6f5); m.colour[MOSS] = hex(0xc9d3d8); m.colour[EYE] = hex(0xbdf6ff); m.colour[LEATHER] = hex(0x4a3a30);
+	joints(m, {0, 1.12f, 0}, {0, 2.02f, -.24f}, {.52f, 1.86f, 0}, {.74f, 1.3f, .04f}, {.25f, 1.06f, 0}, {.3f, .57f, -.06f}, {0, 1.05f, .3f});
+	// lean and stooping, with a mantle of white fur
+	m.E(TORSO, SKIN, {0, 1.24f, -.02f}, {.36f, .34f, .3f}, .1f);
+	m.E(TORSO, SKIN, {0, 1.64f, .04f}, {.48f, .36f, .33f}, .16f);
+	m.C(TORSO, SKIN, {0, 1.82f, 0}, {0, 2.04f, -.28f}, .19f, .16f, .1f);
+	m.E(TORSO, MOSS, {0, 1.9f, .14f}, {.56f, .2f, .34f}, .05f, 0, -.15f);
+	m.E(TORSO, MOSS, {0, 1.04f, 0}, {.4f, .17f, .34f}, .04f);
+	m.T(TORSO, LEATHER, {0, 1.17f, -.01f}, .37f, .04f, .01f);
+	both([&](float s, int) { m.E(TORSO, MOSS, {.5f * s, 1.93f, .03f}, {.23f, .17f, .24f}, .05f, -.35f * s); });
+	// ice that has frozen to his back
+	V top[6] = {{0, 2.62f, .62f}, {-.26f, 2.5f, .5f}, {.27f, 2.44f, .52f}, {-.1f, 2.18f, .74f}, {.14f, 2.06f, .7f}, {-.46f, 2.36f, .3f}};
+	for (int i = 0; i < 6; i++) ice(m, TORSO, V{top[i].x * .6f, 1.86f - (i > 2) * .12f, .22f}, top[i], .085f - .006f * i);
+	// long face, icicle nose, a crown of ice
+	m.E(HEAD, SKIN, {0, 2.2f, -.38f}, {.235f, .29f, .27f}, .06f);
+	m.C(HEAD, SKIN, {-.17f, 2.31f, -.6f}, {.17f, 2.31f, -.6f}, .058f, .058f, .06f);
+	eyes(m, {.108f, 2.235f, -.622f}, .043f);
+	m.C(HEAD, NOSE, {0, 2.27f, -.62f}, {0, 2.09f, -.9f}, .055f, .06f, .05f); m.E(HEAD, NOSE, {0, 2.07f, -.91f}, {.068f, .06f, .06f}, .03f);
+	ice(m, HEAD, {0, 2.04f, -.92f}, {.01f, 1.84f, -.94f}, .026f);
+	m.E(JAW, SKIN, {0, 1.97f, -.48f}, {.19f, .11f, .2f}, .05f);
+	m.cut(JAW, {0, 2.045f, -.62f}, {.16f, .02f, .13f}, .014f);
+	both([&](float s, int) {
+		m.C(JAW, TOOTH, {.11f * s, 2.01f, -.62f}, {.12f * s, 2.12f, -.65f}, .022f, .006f, .006f);
+		m.E(HEAD, SKIN, {.13f * s, 2.13f, -.56f}, {.07f, .06f, .07f}, .05f);
+		m.C(HEAD, SKIN, {.2f * s, 2.24f, -.33f}, {.56f * s, 2.1f, -.16f}, .08f, .014f, .04f); m.E(HEAD, NOSE, {.36f * s, 2.18f, -.265f}, {.12f, .032f, .02f}, .02f, -.36f * s);
+	});
+	for (int i = 0; i < 9; i++) { float a = (i - 4) * .52f, h = .34f - .035f * abs(i - 4) + .07f * (i % 2); V d{sinf(a), 0, -cosf(a)}; ice(m, HEAD, V{d.x * .19f, 2.4f, -.36f + d.z * .19f}, V{d.x * .32f, 2.42f + h, -.34f + d.z * .3f}, .042f); }
+	for (int i = 0; i < 9; i++) { float a = (i - 4) * .3f, l = .36f - .05f * abs(i - 4) + .05f * (i % 2); ice(m, JAW, V{sinf(a) * .17f, 1.94f, -.47f - cosf(a) * .17f}, V{sinf(a) * .2f, 1.94f - l, -.5f - cosf(a) * .2f}, .034f); }
+	both([&](float s, int i) {
+		m.C(ARML + i, SKIN, {.48f * s, 1.84f, 0}, {.74f * s, 1.3f, .04f}, .15f, .11f, .1f);
+		m.E(ARML + i, SKIN, {.6f * s, 1.62f, .02f}, {.13f, .2f, .13f}, .07f, .4f * s);
+		m.C(FOREL + i, SKIN, {.74f * s, 1.3f, .04f}, {.79f * s, .82f, -.05f}, .11f, .13f, .06f);
+		m.E(FOREL + i, MOSS, {.76f * s, 1.06f, .0f}, {.17f, .15f, .17f}, .04f);
+		trollHand(m, {.8f * s, .7f, -.07f}, s, FOREL + i, 1.15f);
+		// claws of ice as long as his hand
+		for (int k = 0; k < 3; k++) ice(m, FOREL + i, {(.84f + .02f * k) * s, .66f, -.2f + .13f * k}, {(.86f + .03f * k) * s, .16f + .04f * k, -.3f + .15f * k}, .046f);
+		ice(m, FOREL + i, {.86f * s, 1.0f, .06f}, {1.12f * s, 1.2f, .2f}, .055f); ice(m, FOREL + i, {.87f * s, .9f, .05f}, {1.06f * s, .98f, .22f}, .045f);
+		m.C(LEGL + i, SKIN, {.25f * s, 1.04f, 0}, {.3f * s, .57f, -.06f}, .19f, .13f, .1f);
+		m.C(SHINL + i, SKIN, {.3f * s, .57f, -.06f}, {.3f * s, .13f, .02f}, .125f, .11f, .06f);
+		m.E(SHINL + i, MOSS, {.3f * s, .27f, .0f}, {.17f, .17f, .17f}, .04f);
+		trollFoot(m, {.3f * s, 0, 0}, s, SHINL + i, 1.2f);
+	});
+	m.C(TAIL, SKIN, {0, 1.02f, .3f}, {0, .72f, .56f}, .06f, .04f, .06f); m.C(TAIL, SKIN, {0, .72f, .56f}, {.03f, .7f, .84f}, .04f, .028f, .03f); m.E(TAIL, MOSS, {.03f, .72f, .9f}, {.06f, .06f, .1f}, .03f);
+	Mesh o = build(m); size_t t = o.i.size();
+	auto fur = [](const Vert &v) { return v.mat == MOSS; };
+	grow(o, {3400, .16f, .02f, hex(0x9fb0ba), hex(0xf2f7f8), .55f, .7f, .28f, fur, .15f}, t);
+	grow(o, {700, .24f, .022f, hex(0x8397a4), hex(0xdfe9ec), .85f, .9f, .15f, [](const Vert &v) { return v.mat == MOSS && v.n.y < .2f && v.p.y > .8f; }}, t);
+	grow(o, {420, .17f, .014f, hex(0xaebcc4), hex(0xf4f8f9), .3f, .8f, .3f, [](const Vert &v) { return v.mat == SKIN && v.p.y > 2.3f && v.p.z > -.5f; }, .2f}, t);
+	return o;
+}
+
+Mesh rowan(Model &m) {
+	m.name = "rowan"; paint(m); m.rough = .012f; m.freq = 9; m.tallness = 3; m.style = 2; m.cell = .025f;
+	m.colour[BARK] = hex(0x8d8479); m.colour[SKIN] = m.colour[BARK]; m.colour[DARK] = hex(0x33281f); m.colour[NOSE] = hex(0xa59a8b); m.colour[WOOD] = hex(0x6b5a4c); m.colour[LEAF] = hex(0x8c2f16); m.colour[RED] = hex(0xe0370f); m.colour[EYE] = hex(0xffe27a); m.colour[CREAM] = hex(0xb09078); m.colour[STONE] = hex(0x6d6662);
+	joints(m, {0, .92f, 0}, {0, 1.76f, -.02f}, {.2f, 1.6f, 0}, {.4f, 1.22f, .05f}, {.12f, .86f, 0}, {.15f, .46f, -.04f}, {0, .9f, .2f});
+	// a slender trunk with a waist, and a gown of autumn leaves
+	m.C(TORSO, BARK, {0, .88f, 0}, {.015f, 1.2f, .01f}, .2f, .135f, .1f);
+	m.C(TORSO, BARK, {.015f, 1.2f, .01f}, {0, 1.56f, 0}, .135f, .17f, .1f);
+	m.C(TORSO, BARK, {0, 1.56f, 0}, {0, 1.78f, -.02f}, .1f, .08f, .08f);
+	for (int j = 0; j < 3; j++) for (int i = 0; i < 15 - j; i++) {
+		float a = i * 2 * PI / (15 - j) + j * .3f, r = .56f - .1f * j, y = 1.06f + .05f * j, d = .72f - .2f * j; V w{sinf(a), 0, -cosf(a)};
+		m.C(TORSO, LEAF, w * .16f + V{0, y, 0}, w * (r * .66f) + V{0, y - d * .45f, 0}, .06f, .06f, .05f); m.C(TORSO, LEAF, w * (r * .66f) + V{0, y - d * .45f, 0}, w * r + V{0, y - d, 0}, .06f, .025f, .03f);
+	}
+	// a calm old face
+	m.C(HEAD, BARK, {0, 1.76f, -.02f}, {0, 2.08f, 0}, .145f, .15f, .06f);
+	eyes(m, {.062f, 1.95f, -.135f}, .029f);
+	both([&](float s, int) { m.C(HEAD, WOOD, {.025f * s, 1.995f, -.16f}, {.12f * s, 2.02f, -.125f}, .017f, .01f, .02f); m.E(HEAD, NOSE, {.075f * s, 1.88f, -.125f}, {.045f, .035f, .03f}, .03f); });
+	m.C(HEAD, NOSE, {0, 1.97f, -.15f}, {.0f, 1.875f, -.215f}, .02f, .026f, .025f);
+	m.cut(JAW, {0, 1.81f, -.15f}, {.05f, .012f, .05f}, .01f); m.E(JAW, BARK, {0, 1.76f, -.1f}, {.075f, .045f, .06f}, .03f);
+	// two great branches like antlers, leaves in tufts and berries hanging in bunches
+	vector<V> tufts, bunches;
+	both([&](float s, int) {
+		V p[5] = {{.07f * s, 2.1f, .02f}, {.24f * s, 2.32f, .06f}, {.5f * s, 2.42f, .02f}, {.72f * s, 2.62f, -.04f}, {.78f * s, 2.82f, -.02f}};
+		for (int i = 0; i < 4; i++) m.C(HEAD, WOOD, p[i], p[i + 1], .062f - .011f * i, .051f - .011f * i, .04f);
+		V q[4] = {{.3f * s, 2.62f, .1f}, {.52f * s, 2.72f, .16f}, {.62f * s, 2.34f, -.16f}, {.16f * s, 2.56f, -.1f}}; V f[4] = {p[1], p[2], p[2], p[1]};
+		for (int i = 0; i < 4; i++) { m.C(HEAD, WOOD, f[i], q[i], .03f, .012f, .03f); tufts.push_back(q[i]); }
+		tufts.push_back(p[4]); tufts.push_back(p[3] + V{.08f * s, -.04f, .06f});
+		bunches.push_back(V{.44f * s, 2.24f, -.05f}); bunches.push_back(V{.7f * s, 2.38f, .02f}); bunches.push_back(V{.24f * s, 2.42f, -.16f});
+	});
+	for (auto &p : tufts) m.E(HEAD, LEAF, p, {.11f, .055f, .11f}, .03f);
+	auto bunch = [&](int bone, V p, float r, int n) { for (int i = 0; i < n; i++) { float a = i * 2.4f, q = r * sqrtf((i + .5f) / n) * 1.5f; m.E(bone, RED, p + V{sinf(a) * q, -.03f - r * 1.1f * (1 - q / (r * 1.6f)) + .012f * (i % 3), cosf(a) * q}, {.03f, .03f, .03f}, .004f); } m.C(bone, WOOD, p + V{0, .12f, 0}, p, .012f, .008f, .01f); };
+	for (auto &p : bunches) bunch(HEAD, p, .075f, 12);
+	bunch(TORSO, {.16f, 1.1f, -.2f}, .07f, 10); bunch(TORSO, {-.2f, 1.08f, -.12f}, .06f, 8);
+	// hair of hanging leaves down the back
+	for (int i = 0; i < 9; i++) { float a = (i - 4) * .42f; V d{sinf(a), 0, cosf(a)}; m.C(HEAD, LEAF, d * .1f + V{0, 2.12f, .02f}, d * .2f + V{0, 1.86f, .04f}, .05f, .045f, .04f); m.C(HEAD, LEAF, d * .2f + V{0, 1.86f, .04f}, d * .27f + V{0, 1.42f + .05f * (i % 2), .06f}, .045f, .015f, .03f); }
+	// a waxwing on the shoulder
+	m.E(TORSO, CREAM, {-.27f, 1.79f, .0f}, {.055f, .06f, .09f}, .02f, 0, .5f); m.E(TORSO, CREAM, {-.27f, 1.87f, -.05f}, {.042f, .04f, .045f}, .02f); m.C(TORSO, CREAM, {-.27f, 1.89f, -.03f}, {-.27f, 1.95f, .03f}, .02f, .006f, .02f); m.C(TORSO, DARK, {-.27f, 1.875f, -.08f}, {-.27f, 1.87f, -.12f}, .013f, .004f, .006f); m.C(TORSO, STONE, {-.27f, 1.76f, .06f}, {-.27f, 1.68f, .16f}, .03f, .014f, .02f);
+	both([&](float s, int i) {
+		m.C(ARML + i, BARK, {.15f * s, 1.6f, 0}, {.4f * s, 1.22f, .05f}, .075f, .05f, .06f);
+		m.C(FOREL + i, BARK, {.4f * s, 1.22f, .05f}, {.45f * s, .86f, -.05f}, .05f, .042f, .03f);
+		for (int k = 0; k < 4; k++) m.E(FOREL + i, RED, {(.44f + .05f * sinf(k * 1.6f)) * s, .94f, -.03f + .055f * cosf(k * 1.6f)}, {.024f, .024f, .024f}, .004f);
+		twigHand(m, {.455f * s, .83f, -.05f}, s, FOREL + i, 1.05f, WOOD);
+		for (int k = 0; k < 3; k++) m.C(k < 2 ? ARML + i : FOREL + i, LEAF, {(.24f + .09f * k) * s, 1.45f - .14f * k, .03f}, {(.28f + .11f * k) * s, 1.22f - .16f * k, .1f}, .035f, .012f, .02f);
+		m.C(LEGL + i, BARK, {.12f * s, .86f, 0}, {.15f * s, .46f, -.04f}, .115f, .08f, .08f);
+		m.C(SHINL + i, BARK, {.15f * s, .46f, -.04f}, {.15f * s, .08f, 0}, .08f, .08f, .04f);
+		rootFoot(m, {.15f * s, 0, 0}, s, SHINL + i, .95f, WOOD);
+	});
+	Mesh o = build(m); size_t t = o.i.size();
+	auto leaf = [](const Vert &v) { return v.mat == LEAF; };
+	grow(o, {3600, .1f, .036f, hex(0xa3230c), hex(0xf08a1e), .45f, .7f, .4f, leaf, .15f}, t);
+	grow(o, {1100, .12f, .034f, hex(0xe0581a), hex(0xffc53a), .3f, .9f, .5f, [](const Vert &v) { return v.mat == LEAF && v.p.y > 2.2f; }, .2f}, t);
+	grow(o, {500, .1f, .032f, hex(0x6d7a24), hex(0xb8a032), .5f, .7f, .4f, leaf, .15f}, t);
+	return o;
+}
+
+bool isMoss(const Vert &v) { return v.mat == MOSS; }
 /// First-person arm: the hand at the middle, the arm running back (+z) and down. Right arm; the left is mirrored.
 Mesh arm(const Model &body) {
 	Model m; for (int i = 0; i < MATS; i++) m.colour[i] = body.colour[i];
@@ -582,16 +693,21 @@ Mesh arm(const Model &body) {
 			m.T(0, METAL, {0, -.045f, .165f}, .1f, .02f, .004f, 0, PI / 2 - .3f);
 			for (int i = 0; i < 4; i++) m.B(0, STONE, {-.085f + .057f * i, .082f, -.085f}, {.026f, .016f, .03f}, .009f, .004f);
 		}
+		if (n == "frost_troll") {
+			for (int i = 0; i < 3; i++) ice(m, 0, {-.062f + .062f * i, .05f, -.08f}, {-.075f + .08f * i, .035f - .01f * i, -.42f - .04f * (i == 1)}, .026f);
+			m.E(0, MOSS, {.0f, -.06f, .3f}, {.13f, .11f, .12f}, .03f, 0, .33f); ice(m, 0, {.08f, .0f, .3f}, {.2f, .12f, .4f}, .028f); ice(m, 0, {.09f, -.06f, .42f}, {.2f, .02f, .55f}, .026f);
+		}
 		if (n == "mountain_troll") m.E(0, MOSS, {.0f, -.005f, .36f}, {.085f, .05f, .13f}, .03f, 0, .33f);
 		o = build(m); size_t t = o.i.size();
 		if (n == "mountain_troll") {
 			grow(o, {1100, .024f, .006f, hex(0x5f7a2e), hex(0x9aa648), .1f, .4f, .5f, [](const Vert &v) { return v.mat == MOSS; }, .2f}, t);
 			grow(o, {420, .06f, .006f, hex(0x5a543f), hex(0x8f8668), -.1f, .4f, .4f, [](const Vert &v) { return v.mat == SKIN && v.p.z > .22f && v.n.y > .1f; }, .4f}, t);
 		}
+		if (n == "frost_troll") grow(o, {1500, .07f, .007f, hex(0x9fb0ba), hex(0xf2f7f8), .1f, .6f, .35f, isMoss, .3f}, t);
 		if (slim) grow(o, {260, .05f, .005f, hex(0x7a3d16), hex(0xb86222), 0, .4f, .4f, [](const Vert &v) { return v.mat == SKIN && v.p.z > .42f && v.n.y > .1f; }, .4f}, t);
 		if (n == "bridge_troll") grow(o, {130, .1f, .012f, hex(0x27402c), hex(0x4f7044), .8f, .7f, .2f, [](const Vert &v) { return v.mat == STONE && v.p.z > .2f && fabsf(v.n.x) > .5f; }}, t);
 	} else {
-		float w = n == "birch" ? .62f : n == "old_spruce" ? 1.25f : .8f; int bark = BARK, twig = n == "old_spruce" ? BARK : WOOD;
+		float w = n == "birch" ? .62f : n == "old_spruce" ? 1.25f : n == "rowan" ? .68f : .8f; int bark = BARK, twig = n == "old_spruce" ? BARK : WOOD;
 		m.C(0, bark, {0, -.02f, .1f}, {.015f, -.11f, .42f}, .062f * w, .085f * w, .04f); m.C(0, bark, {.015f, -.11f, .42f}, {.03f, -.48f, 1.35f}, .085f * w, .13f * w, .04f);
 		if (n == "twisted_pine") for (int i = 0; i < 12; i++) { auto P = [&](float t) { float a = t * 9; return V{.02f + sinf(a) * .062f, -.02f - t * .38f + cosf(a) * .05f, .1f + t * 1.0f}; }; m.C(0, WOOD, P(i / 12.f), P((i + 1) / 12.f), .034f, .036f, .015f); }
 		m.E(0, bark, {0, 0, .03f}, {.075f * w, .05f * w, .085f}, .04f);
@@ -603,11 +719,16 @@ Mesh arm(const Model &body) {
 		m.C(0, twig, {-.05f * w, -.01f, .02f}, {-.12f * w, .0f, -.07f}, .028f * w, .019f * w, .02f); m.C(0, twig, {-.12f * w, 0, -.07f}, {-.115f * w, -.035f, -.155f}, .019f * w, .005f, .008f);
 		m.C(0, twig, {.045f * w, -.02f, .2f}, {.11f * w, .035f, .15f}, .015f, .005f, .012f);
 		if (n == "old_spruce") for (int i = 0; i < 4; i++) m.C(0, LEAF, {.03f, .0f - i * .07f, .5f + i * .13f}, {(i % 2 ? -.15f : .17f), .05f - i * .07f, .46f + i * .13f}, .025f, .01f, .01f);
+		if (n == "rowan") {
+			for (int i = 0; i < 9; i++) { float a = i * .7f; m.E(0, RED, {sinf(a) * .056f, -.035f + cosf(a) * .056f, .16f + .012f * (i % 2)}, {.0165f, .0165f, .0165f}, .003f); }
+			for (int i = 0; i < 4; i++) m.C(0, LEAF, {.02f, -.06f - i * .055f, .28f + i * .12f}, {(i % 2 ? -.12f : .14f), -.02f - i * .06f, .32f + i * .13f}, .012f, .006f, .008f);
+		}
 		if (n == "twisted_pine") m.E(0, LEAF, {.115f * w, .04f, .145f}, {.018f, .009f, .018f}, .008f);
 		o = build(m); size_t t = o.i.size();
 		auto leaf = [](const Vert &v) { return v.mat == LEAF; };
 		if (n == "birch") grow(o, {6, .034f, .022f, hex(0x7d9a26), hex(0xd3cf4a), .2f, .7f, .6f, [](const Vert &v) { return v.mat == WOOD && v.p.x > .045f && v.p.z > .13f; }}, t);
 		if (n == "old_spruce") { grow(o, {420, .07f, .011f, hex(0x24452a), hex(0x5f8a4c), .2f, .5f, .5f, leaf}, t); grow(o, {110, .11f, .009f, hex(0x7f8c74), hex(0xb3bb9e), .9f, .8f, .12f, [](const Vert &v) { return v.mat == BARK && v.p.z > .25f && v.n.y < -.1f; }}, t); }
+		if (n == "rowan") grow(o, {150, .05f, .02f, hex(0xa3230c), hex(0xf08a1e), .1f, .7f, .4f, leaf}, t);
 		if (n == "twisted_pine") grow(o, {110, .034f, .004f, hex(0x2a5230), hex(0x8fa850), -.2f, .5f, .6f, leaf}, t);
 	}
 	return o;
@@ -748,15 +869,49 @@ Mesh p_wolf(Model &m) {
 	grow(o, {300, .12f, .02f, hex(0x2c2e34), hex(0x5a5d64), .4f, .7f, .25f, [](const Vert &v) { return v.mat == DARK && v.p.z > .6f; }}, t); return o;
 }
 
+void berries(Model &m, V at, float r, int n, float size) { for (int i = 0; i < n; i++) { float a = i * 2.4f, y = 1 - 2 * (i + .5f) / n, q = sqrtf(1 - y * y); m.E(0, RED, at + V{sinf(a) * q, y, cosf(a) * q} * r, {size, size, size}, .01f); m.E(0, DARK, at + V{sinf(a) * q, y, cosf(a) * q} * (r + size * .9f), V{.2f, .2f, .2f} * size, .01f); } }
+Mesh p_berry(Model &m) {        // a bunch that flies, one unit in radius
+	m = prop(.07f, 0, 2, 0); m.colour[RED] = hex(0xe8410f); m.colour[DARK] = hex(0x5a1a08); m.colour[WOOD] = hex(0x6b5a34);
+	berries(m, {0, 0, 0}, .58f, 13, .42f); for (int i = 0; i < 4; i++) { float a = i * 1.57f; m.C(0, WOOD, {sinf(a) * .3f, cosf(a) * .3f, .5f}, {sinf(a) * .1f, cosf(a) * .1f, 1.7f}, .06f, .05f, .05f); }
+	Mesh o = build(m); grow(o, {14, .9f, .3f, hex(0x8c2f16), hex(0xf08a1e), 0, .5f, .5f, [](const Vert &v) { return v.mat == WOOD && v.p.z > .9f; }}, o.i.size()); return o;
+}
+Mesh p_bunch(Model &m) {        // lies on the ground, to be picked up
+	m = prop(.028f, 0, 6, 0); m.colour[RED] = hex(0xe8410f); m.colour[DARK] = hex(0x5a1a08); m.colour[WOOD] = hex(0x6b5a34); m.colour[LEAF] = hex(0x8c2f16);
+	for (int i = 0; i < 22; i++) { float a = i * 2.4f, q = .09f * sqrtf(float(i)); V p{sinf(a) * q, .12f + .2f * (1 - q * 1.6f), cosf(a) * q}; m.E(0, RED, p, {.088f, .088f, .088f}, .01f); m.E(0, DARK, p + norm(V{p.x, .12f, p.z}) * .082f, {.02f, .02f, .02f}, .006f); }
+	m.C(0, WOOD, {0, .2f, 0}, {.1f, .55f, .1f}, .035f, .02f, .03f); for (int i = 0; i < 5; i++) { float a = i * 1.26f; m.C(0, LEAF, {sinf(a) * .2f, .07f, cosf(a) * .2f}, {sinf(a) * .62f, .05f, cosf(a) * .62f}, .03f, .012f, .02f); }
+	Mesh o = build(m); grow(o, {130, .19f, .075f, hex(0xa3230c), hex(0xf08a1e), -.1f, .5f, .3f, isMat(LEAF)}, o.i.size()); return o;
+}
+Mesh p_bird(Model &m) {         // a waxwing without its wings, flying towards -z
+	m = prop(.016f, .003f, 14, 0); m.colour[SKIN] = hex(0xb8937a); m.colour[DARK] = hex(0x1d1613); m.colour[STONE] = hex(0x7d7876); m.colour[EYE] = hex(0xffd23a); m.colour[CREAM] = hex(0xd8bfa6);
+	m.E(0, SKIN, {0, 0, 0}, {.095f, .09f, .19f}, .03f); m.E(0, CREAM, {0, -.04f, -.02f}, {.07f, .06f, .14f}, .03f); m.E(0, SKIN, {0, .055f, -.19f}, {.072f, .068f, .08f}, .04f);
+	m.C(0, SKIN, {0, .1f, -.18f}, {0, .19f, -.08f}, .035f, .008f, .03f); m.C(0, DARK, {-.06f, .062f, -.215f}, {.06f, .062f, -.215f}, .017f, .017f, .008f); m.C(0, DARK, {0, .045f, -.26f}, {0, .035f, -.32f}, .02f, .004f, .008f);
+	m.C(0, STONE, {0, 0, .16f}, {0, -.01f, .34f}, .05f, .045f, .03f); m.C(0, EYE, {-.03f, -.01f, .385f}, {.03f, -.01f, .385f}, .026f, .026f, .01f); return build(m);
+}
+Mesh p_wing(Model &m) {         // to the right; the left is mirrored
+	m = prop(.016f, .002f, 12, 0); m.colour[SKIN] = hex(0x8d7a70); m.colour[DARK] = hex(0x1d1613); m.colour[RED] = hex(0xd8301a); m.colour[EYE] = hex(0xffd23a);
+	m.E(0, SKIN, {.13f, 0, 0}, {.15f, .016f, .085f}, .01f, 0, 0, -.1f); for (int i = 0; i < 6; i++) m.C(0, DARK, {.12f + .035f * i, 0, .04f - .012f * i}, {.2f + .06f * i, -.004f, .19f - .024f * i}, .02f, .01f, .012f);
+	for (int i = 0; i < 3; i++) m.E(0, RED, {.12f + .035f * i, .012f, .085f}, {.013f, .01f, .013f}, .003f); m.C(0, EYE, {.2f, .012f, .05f}, {.32f, .01f, .03f}, .01f, .008f, .005f); return build(m);
+}
+Mesh p_ice(Model &m) {          // a cluster of ice crystals growing up, about one unit tall
+	m = prop(.034f, .012f, 5, 3); m.colour[METAL] = hex(0xa9def2); m.colour[CREAM] = hex(0xf2fbff);
+	V t[8] = {{.04f, 1.0f, .02f}, {.36f, .72f, .1f}, {-.36f, .78f, .06f}, {.1f, .6f, .38f}, {-.1f, .66f, -.36f}, {.38f, .4f, -.3f}, {-.42f, .38f, -.28f}, {-.32f, .42f, .4f}};
+	for (int i = 0; i < 8; i++) { V b{t[i].x * .35f, -.06f, t[i].z * .35f}; ice(m, 0, b, t[i], .14f - .009f * i); } m.E(0, CREAM, {0, 0, 0}, {.42f, .08f, .4f}, .04f); return build(m);
+}
+Mesh p_snow(Model &m) {         // a tumbling lump of snow with pieces of ice in it
+	m = prop(.075f, .06f, 3, 0); m.colour[CREAM] = hex(0xeef5f8); m.colour[METAL] = hex(0xa9def2);
+	m.E(0, CREAM, {0, 0, 0}, {.78f, .72f, .76f}, .1f); for (int i = 0; i < 11; i++) { float a = i * 2.4f, y = 1 - 2 * (i + .5f) / 11, q = sqrtf(1 - y * y); m.E(0, CREAM, V{sinf(a) * q, y, cosf(a) * q} * .55f, {.38f, .34f, .36f}, .14f, i); }
+	for (int i = 0; i < 5; i++) { float a = i * 1.3f; V d = norm({sinf(a), cosf(a * 2.1f), cosf(a)}); ice(m, 0, d * .5f, d * 1.12f, .13f); } return build(m);
+}
+
 int main(int argc, char **argv) {
 	string out = argc > 1 ? argv[1] : "."; string only = argc > 2 ? argv[2] : "";
-	pair<const char *, Mesh (*)(Model &)> all[] = {{"mountain_troll", mountain_troll}, {"birch", birch}, {"forest_troll", forest_troll}, {"bridge_troll", bridge_troll}, {"old_spruce", old_spruce}, {"twisted_pine", twisted_pine}};
+	pair<const char *, Mesh (*)(Model &)> all[] = {{"mountain_troll", mountain_troll}, {"birch", birch}, {"forest_troll", forest_troll}, {"bridge_troll", bridge_troll}, {"old_spruce", old_spruce}, {"twisted_pine", twisted_pine}, {"frost_troll", frost_troll}, {"rowan", rowan}};
 	for (auto &a : all) {
 		if (only != "" && only != a.first) continue;
 		Model m; dice.seed(7); Mesh b = a.second(m); save(b, m, out + "/" + a.first + ".bin");
 		save(arm(m), m, out + "/" + a.first + "_arm.bin");
 	}
 	pair<const char *, Mesh (*)(Model &)> props[] = {{"boulder", p_boulder}, {"stone", p_stone}, {"skip", p_skip}, {"shard", p_shard}, {"thorn", p_thorn}, {"needle", p_needle}, {"sap", p_sap}, {"pinecone", p_pinecone}, {"claw", p_claw}, {"coin", p_coin}, {"spike", p_spike},
-		{"mound", p_mound}, {"plate", p_plate}, {"shroom", p_shroom}, {"sapling", p_sapling}, {"giant", p_giant}, {"rootwall", p_wall}, {"root", p_root}, {"wolf", p_wolf}};
+		{"mound", p_mound}, {"plate", p_plate}, {"shroom", p_shroom}, {"sapling", p_sapling}, {"giant", p_giant}, {"rootwall", p_wall}, {"root", p_root}, {"berry", p_berry}, {"bunch", p_bunch}, {"bird", p_bird}, {"wing", p_wing}, {"ice", p_ice}, {"snow", p_snow}, {"wolf", p_wolf}};
 	for (auto &a : props) if (only == "" || only == "props" || only == a.first) { Model m; dice.seed(7); Mesh b = a.second(m); save(b, m, out + "/" + (string(a.first) == "wolf" ? "" : "prop_") + a.first + ".bin"); }
 }

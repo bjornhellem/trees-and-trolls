@@ -10,8 +10,8 @@ func snap(n: String) -> void:
 func _ready() -> void:
 	Cfg.shake = 0.0
 	var P = load("res://tests/suite.gd").Puppet
-	for k in 6:
-		if OS.get_environment("PART") not in ["", str(k % 2)]: continue      # two halves at once
+	for k in Cfg.fighters.size():
+		if OS.get_environment("PART") not in ["", str(k % 2)] or OS.get_environment("ONLY") not in ["", Cfg.fighters[k].id]: continue      # two halves at once
 		var id: String = Cfg.fighters[k].id
 		var w := World.new()
 		w.map = 1
@@ -26,7 +26,7 @@ func _ready() -> void:
 			f.team = 5
 			others.append(f)
 		w.me.team = 9
-		var gap := 2.6 if k in [0, 3, 4] else 2.0
+		var gap := 2.6 if k in [0, 3, 4, 6] else 2.0
 		for i in 4:
 			others[i].spawn(Vector3(3 + (i - 1.5) * gap, 0.05, 14), 0)
 			others[i].brain.yaw = [PI, 0.5, PI - 0.7, PI - 1.2][i]

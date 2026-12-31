@@ -47,6 +47,8 @@ func _ready() -> void:
 	else:
 		await rules()
 		await more_rules()
+		await newcomers()
+		await every_fighter()
 	print("%d failed" % bad)
 	get_tree().quit(1 if bad else 0)
 
@@ -410,6 +412,167 @@ func unique() -> void:
 	await ticks(300)
 	ok("which goes away again", w.things.is_empty())
 
+func newcomers() -> void:
+	# Frost Troll
+	arrange(6, 3, 5)
+	a.brain.bits = Fighter.A1
+	await ticks(3)
+	a.brain.bits = 0
+	var cold := false
+	for i in 110:
+		await ticks(1)
+		cold = cold or b.ice > 0
+	ok("frost breath freezes a rival solid (%.0f)" % lost(b), cold and lost(b) > 8)
+	arrange(6, 3, 5)
+	Powers.chill(w, b, 100)
+	b.brain.bits = Fighter.FWD | Fighter.ATTACK
+	await ticks(30)
+	ok("who is frozen can do nothing", b.ice > 0 and b.acts == 0 and b.global_position.distance_to(Vector3(20, 0.05, -2.5)) < 0.3)
+	w.hurt(b, a, 20, Vector3.ZERO, {})
+	ok("a hard blow shatters the ice and hurts more", b.ice == 0 and is_equal_approx(lost(b), 36))
+	Powers.chill(w, b, 100)
+	ok("and the cold does not bite again at once", b.ice == 0)
+	arrange(6, 3, 24)
+	a.brain.yaw = PI
+	a.brain.bits = Fighter.A2
+	await ticks(8)
+	a.brain.bits = Fighter.FWD
+	await ticks(60)
+	var fast := Vector2(a.velocity.x, a.velocity.z).length()
+	var sheets := w.things.values().filter(func(g): return g.kind == "ice")
+	ok("the ice slide is fast and leaves ice (%.1f m/s, %d)" % [fast, sheets.size()], fast > 10 and sheets.size() >= 5)
+	spot(b, sheets[0].at + Vector3.UP * 0.05)
+	ok("rivals slip on it, the Frost Troll does not", w.icy(b) and not w.icy(a))
+	arrange(6, 3, 10)
+	a.brain.bits = Fighter.A3
+	await ticks(20)
+	a.brain.bits = 0
+	var early := lost(b)
+	await ticks(50)
+	ok("an icicle falls on a rival after a warning", early == 0 and is_equal_approx(lost(b), 20))
+	arrange(6, 3, 10)
+	a.brain.bits = Fighter.A3
+	await ticks(20)
+	a.brain.bits = 0
+	b.brain.bits = Fighter.LEFT
+	await ticks(50)
+	ok("but you can walk away from it", lost(b) == 0)
+	arrange(6, 3, 10)
+	a.ult = 100
+	a.brain.bits = Fighter.ULT
+	await ticks(40)
+	a.brain.bits = 0
+	cold = false
+	for i in 120:
+		await ticks(1)
+		cold = cold or b.ice > 0
+	ok("an avalanche carries a rival off and freezes them (%.0f, %.0f m)" % [lost(b), absf(b.global_position.z + 5)], cold and is_equal_approx(lost(b), 24) and b.global_position.z < -8)
+	await ticks(40)
+	ok("and is gone afterwards", w.things.is_empty())
+	# Rowan
+	arrange(7, 3, 12)
+	a.brain.bits = Fighter.ATTACK
+	await ticks(60)
+	ok("berries fly in a curve and hit (%.0f)" % lost(b), lost(b) >= 9)
+	arrange(7, 3, 12)
+	a.brain.bits = Fighter.A1
+	await ticks(16)
+	var flock := a.birds
+	a.brain.bits = Fighter.ATTACK
+	a.brain.pitch = 0.45            # the berries miss, the birds do not
+	await ticks(200)
+	ok("waxwings dive at a rival, one for each attack (%.0f)" % lost(b), flock == 5 and a.birds == 0 and is_equal_approx(lost(b), 30))
+	arrange(7, 3, 12)
+	a.hp = 60
+	a.brain.bits = Fighter.A2
+	await ticks(16)
+	a.brain.bits = Fighter.FWD
+	await ticks(40)
+	ok("a berry bunch heals (%.0f)" % a.hp, a.hp > 70 and w.things.size() < 3)
+	spot(b, w.things.values()[0].at)
+	var left := w.things.size()
+	await ticks(2)
+	ok("and a rival can trample one", w.things.size() == left - 1 and lost(b) == 0)
+	arrange(7, 0, 9)
+	a.brain.bits = Fighter.A3
+	await ticks(12)
+	a.brain.bits = 0
+	b.brain.bits = Fighter.FWD | Fighter.ATTACK
+	var near := 99.0
+	for i in 150:
+		await ticks(1)
+		near = minf(near, a.global_position.distance_to(b.global_position))
+	ok("no rival gets into the rowan ring (%.1f m)" % near, near > 3.4 and lost(a) == 0 and lost(b) >= 6)
+	arrange(7, 3, 12)
+	a.ult = 100
+	a.brain.bits = Fighter.ULT
+	await ticks(36)
+	a.brain.bits = 0
+	await ticks(320)
+	ok("lightning strikes again and again (%.0f)" % lost(b), lost(b) >= 60)
+	arrange(7, 3, 12)
+	a.ult = 100
+	a.brain.bits = Fighter.ULT
+	await ticks(36)
+	a.brain.bits = 0
+	b.brain.bits = Fighter.LEFT
+	await ticks(100)
+	ok("but it misses those who keep moving (%.0f)" % lost(b), lost(b) < 20)
+	var copy := Fighter.new()
+	w.add_child(copy)
+	copy.world = w
+	copy.setup(b.kind)
+	b.chill = 40; b.ice = 1.0; b.skate_t = 2.0; b.birds = 3; b.birds_t = 4.0
+	copy.unpack(b.pack(), 0, false)
+	ok("the new powers are sent to the other players", b.pack().size() == Fighter.N and copy.chill == 40 and copy.ice == 1 and copy.skate_t == 2 and copy.birds == 3 and copy.birds_t == 4)
+	copy.free()
+
+## "Every fighter": each win brings the next one, until a side has won with them all.
+func every_fighter() -> void:
+	w.free()
+	w = World.new()
+	w.mode = 3
+	add_child(w)
+	a = w.add_fighter(100, "A", 5)
+	b = w.add_fighter(101, "B", 5)
+	a.camp = 0
+	b.camp = 1
+	w.new_match()
+	var trolls := World.ranks(0)
+	var trees := World.ranks(1)
+	ok("there are four trolls and four trees", trolls.size() == 4 and trees.size() == 4)
+	ok("both sides start with their first fighter", w.fighters.size() == 2 and a.kind == trolls[0] and b.kind == trees[0] and a.team != b.team)
+	var fine := true
+	for n in [[b, a], [a, b], [b, a], [b, a]]:       # a, b, a, a win
+		var was := [a.kind, b.kind]
+		w.set_phase(World.FIGHT, 100, "")
+		w.hurt(n[0], n[1], 9999, Vector3.ZERO, {})
+		await ticks(2)
+		if w.phase == World.ROUND_END: w.new_round()
+		fine = fine and (a.kind != was[0]) == (n[1] == a and w.phase != World.MATCH_END) and (b.kind != was[1]) == (n[1] == b)
+	ok("the winner gets the next fighter, the loser keeps theirs", fine and a.kind == trolls[3] and b.kind == trees[1] and w.phase == World.COUNTDOWN)
+	w.set_phase(World.FIGHT, 100, "")
+	w.hurt(b, a, 9999, Vector3.ZERO, {})
+	await ticks(2)
+	ok("a win with every fighter wins the match", w.phase == World.MATCH_END and w.wins[0] == 4)
+	w.new_match()
+	ok("a new match starts from the first again", a.kind == trolls[0] and b.kind == trees[0])
+	for n in range(1, 5):
+		w.free()
+		w = World.new()
+		w.mode = 3
+		add_child(w)
+		for i in n: w.add_fighter(100 + i, "P", 0).camp = 1
+		w.new_round()
+		var c := [0, 0]
+		for f in w.fighters.values(): c[f.team] += 1
+		ok("%d on the side of the trees still get rivals (%d v %d)" % [n, c[0], c[1]], c[0] > 0 and c[1] > 0 and c[0] + c[1] <= 4)
+	# The lobby
+	Net.lobby = {mode = 3, size = 4, map = 1, playing = false, players = [[1, "Host", 0, 1]]}
+	Net.picked(1, 6, 0)
+	ok("the lobby keeps everybody's choice", Net.lobby.players[0] == [1, "Host", 6, 0] and Net.room() == 4)
+	Net.lobby = {}
+
 ## Every map: safe starts, its hazard, and a real bot match.
 func maps() -> void:
 	var m := int(Cfg.args.maps)
@@ -528,7 +691,8 @@ func balance() -> void:
 	for x in Cfg.fighters.size():
 		for y in range(x + 1, Cfg.fighters.size()):
 			pair += 1
-			if pair % 4 != int(Cfg.args.part): continue
+			if Cfg.args.has("only") and int(Cfg.args.only) not in [x, y]: continue
+			if (x + y if Cfg.args.has("only") else pair) % 6 != int(Cfg.args.part): continue
 			var score := [0, 0]
 			var n := 0
 			for g in int(Cfg.args.get("duels", 12)):

@@ -3,8 +3,8 @@ extends Node3D
 ## What one player sees: camera, own arms, other bodies, projectiles, blood and sap, and the HUD.
 const SKINS := {"boulder": Color(0.45, 0.44, 0.42), "shard": Color(0.9, 0.88, 0.8), "sap": Color(0.95, 0.65, 0.12),
 	"stone": Color(0.52, 0.51, 0.48), "moss": Color(0.35, 0.5, 0.2), "thorn": Color(0.4, 0.27, 0.16),
-	"skip": Color(0.62, 0.66, 0.7), "needle": Color(0.2, 0.42, 0.22)}
-const SWING := {"mountain_troll": Color(1, 0.92, 0.75), "bridge_troll": Color(0.75, 0.9, 1), "old_spruce": Color(0.75, 0.95, 0.6), "twisted_pine": Color(1, 0.75, 0.45), "birch": Color(1, 0.95, 0.8)}
+	"skip": Color(0.62, 0.66, 0.7), "needle": Color(0.2, 0.42, 0.22), "berry": Color(0.9, 0.3, 0.08), "bird": Color(0.72, 0.58, 0.48)}
+const SWING := {"mountain_troll": Color(1, 0.92, 0.75), "bridge_troll": Color(0.75, 0.9, 1), "old_spruce": Color(0.75, 0.95, 0.6), "twisted_pine": Color(1, 0.75, 0.45), "birch": Color(1, 0.95, 0.8), "frost_troll": Color(0.7, 0.93, 1), "rowan": Color(1, 0.62, 0.35)}
 const FRIEND := Color(0.6, 0.9, 1)
 const FOE := Color(1, 0.75, 0.6)
 var w: World
@@ -121,6 +121,8 @@ func _process(dt: float) -> void:
 			var m: Node3D = rocks[id].get_child(0)
 			match str(w.shots[id].shape):
 				"stone": m.rotate_object_local(Vector3.RIGHT, dt * 14)
+				"berry": m.rotate_object_local(Vector3(0.6, 0.8, 0), dt * 9)
+				"bird": Fx.flap(m, fx.life)
 				"skip": m.rotate_object_local(Vector3.UP, dt * 22)
 				"shard", "thorn": m.rotate_object_local(Vector3.BACK, dt * 9)
 				"sap": m.scale = m.get_meta("size") * Vector3(1 + 0.12 * sin(fx.life * 21), 1 + 0.12 * cos(fx.life * 17), 1.1)
@@ -176,11 +178,11 @@ func move_hands(dt: float, f: Fighter) -> void:
 	var item := ""
 	if f.act > 1:
 		var info := f.info(f.act)
-		item = {"roll": "boulder", "hook": "claw", "toll": "coin", "armor": "plate", "shroom": "shroom", "sapling": "sapling", "trap": "root", "wall": "root", "shot": str(info.get("shape", ""))}.get(str(info.kind), "")
+		item = {"roll": "boulder", "hook": "claw", "toll": "coin", "armor": "plate", "shroom": "shroom", "sapling": "sapling", "trap": "root", "wall": "root", "berries": "bunch", "icicle": "ice", "shot": str(info.get("shape", ""))}.get(str(info.kind), "")
 	if item != rock_is or rock == null:
 		rock_is = item
 		if rock: rock.free()
-		rock = Fx.prop(item if item else "stone", hands, Vector3(0, 0.32, -0.75) if item == "boulder" else Vector3(0.3, -0.06, -0.68), {"boulder": 0.32, "coin": 0.35, "claw": 0.5, "plate": 0.35, "shroom": 0.13, "sapling": 0.17, "root": 0.17, "sap": 0.1, "skip": 0.09}.get(item, 0.045))
+		rock = Fx.prop(item if item else "stone", hands, Vector3(0, 0.32, -0.75) if item == "boulder" else Vector3(0.3, -0.06, -0.68), {"boulder": 0.32, "coin": 0.35, "claw": 0.5, "plate": 0.35, "shroom": 0.13, "sapling": 0.17, "root": 0.17, "bunch": 0.22, "ice": 0.3, "berry": 0.09, "sap": 0.1, "skip": 0.09}.get(item, 0.045))
 		rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if rock_is != "boulder": rock.rotation.y += dt * 5
 	if hold > 0:             # the fist stays on the target for a moment when it lands
@@ -206,7 +208,8 @@ func move_hands(dt: float, f: Fighter) -> void:
 			goal = p[0]; turn = p[1]
 		if s < 0 and torch and torch.visible and f.act == 0 and swing <= 0.12: goal = Vector3(-0.44, -0.24, -0.68)
 		if f.blocking: goal = Vector3(0.14 * s, -0.13, -0.5); turn = Vector3(0.9, 0.35 * s, 0)
-		if f.storm_t > 0: goal = Vector3(0.22 * s, -0.2 + randf() * 0.04, -0.75 - randf() * 0.06); turn = Vector3.ZERO
+		if f.storm_t > 0: goal = Vector3(0.34 * s, -0.24 + randf() * 0.012, -0.72); turn = Vector3(0.5, -0.3 * s, 0)
+		if f.skate_t > 0 and f.act == 0 and swing <= 0.12: goal = Vector3((0.5 + 0.05 * sin(t * 4) * s) * s, -0.36, -0.5 + 0.1 * sin(t * 4) * s); turn = Vector3(-0.2, -0.4 * s, 0)
 		if f.carry > 0: goal = Vector3(0.24 * s, 0.24, -0.5); turn = Vector3(1.1, 0, 0)
 		if f.fear > 0: goal = Vector3(0.12 * s + randf() * 0.02, 0.02 + randf() * 0.02, -0.5); turn = Vector3(1.0, 0.3 * s, 0)
 		if f.stun > 0: goal += Vector3(0.12 * s, -0.12, 0.1)
@@ -231,13 +234,15 @@ func pose(f: Fighter, a: int, i: int, s: int, go: bool) -> Array:
 			if d.shape == "sap" and s < 0: return [Vector3(-0.36, -0.36, -0.6), Vector3.ZERO]
 			return [Vector3(0.16 * s, -0.19, -0.95), Vector3.ZERO] if go else [Vector3(0.36 * s, -0.24, -0.42), Vector3(0.3, -0.2 * s, 0)]
 		"roll": return [Vector3(0.2 * s, -0.4, -1.0), Vector3(-0.3, 0, 0)] if go else [Vector3(0.27 * s, 0.22, -0.62), Vector3(1.0, 0, 0)]
-		"twister", "toll", "hook", "fault": return [Vector3(0.16 * s, -0.14, -1.0), Vector3(0, 0.1 * s, 0)] if go else [Vector3(0.5 * s, -0.2, -0.45), Vector3(0.3, -0.4 * s, 0)]
-		"giant": return [Vector3(0.6 * s, 0.05, -0.7), Vector3(0.8, -0.4 * s, 0)]
+		"breath": return [Vector3(0.34 * s, -0.24, -0.72), Vector3(0.5, -0.3 * s, 0)]
+		"flock", "thunder", "icicle": return [Vector3(0.3 * s, 0.2, -0.75), Vector3(1.0, -0.2 * s, 0)] if go else [Vector3(0.34 * s, -0.1, -0.6), Vector3(0.6, 0, 0)]
+		"twister", "toll", "hook", "fault", "avalanche", "berries": return [Vector3(0.16 * s, -0.14, -1.0), Vector3(0, 0.1 * s, 0)] if go else [Vector3(0.5 * s, -0.2, -0.45), Vector3(0.3, -0.4 * s, 0)]
+		"giant", "ward": return [Vector3(0.6 * s, 0.05, -0.7), Vector3(0.8, -0.4 * s, 0)]
 		"grab", "reel": return [Vector3(0.2 * s, 0.2, -0.85), Vector3(0.9, 0, 0)] if go else [Vector3(0.32 * s, -0.25, -0.95), Vector3(0, 0.4 * s, 0)]
 		"burst":
 			if float(d.arc) > 100: return [Vector3(0.62 * s, -0.14, -0.75), Vector3(0.1, -0.2 * s, 0)] if go else [Vector3(-0.08 * s, -0.16, -0.55), Vector3(0, 0.9 * s, 0)]
 			return [Vector3(0.55 * s, -0.05, -0.75), Vector3(0.7, -0.5 * s, 0)] if go else [Vector3(0.16 * s, -0.25, -0.5), Vector3(0.4, 0.4 * s, 0)]
-		"dash", "leap": return [Vector3(0.45 * s, -0.42, -0.35), Vector3(-0.3, -0.4 * s, 0)]
+		"dash", "leap", "skate": return [Vector3(0.45 * s, -0.42, -0.35), Vector3(-0.3, -0.4 * s, 0)]
 		"rush": return [Vector3(0.12 * s, -0.2, -1.05), Vector3(0.1, 0.25 * s, 0)] if go else [Vector3(0.48 * s, -0.3, -0.35), Vector3(0.2, -0.4 * s, 0)]
 	return [Vector3(0.17 * s, -0.36, -0.95), Vector3(0.12, 0.12 * s, 0)] if go else [Vector3(0.24 * s, 0.22, -0.6), Vector3(1.0, 0, 0)]
 
@@ -371,8 +376,18 @@ func follow_things(dt: float) -> void:
 			"twister":
 				n.global_position = n.global_position.lerp(g.at, minf(1, 20 * dt))
 				for i in 3: n.get_child(i).position.x = sin(fx.life * 6 + i * 1.5) * 0.14
+			"avalanche":
+				n.global_position = n.global_position.lerp(g.at, minf(1, 22 * dt))
+				for i in 13:
+					var c: Node3D = n.get_child(i)
+					c.rotate_object_local(Vector3.RIGHT, -dt * (7 + i % 3 * 2))
+					c.position.y = c.get_meta("y") + absf(sin(fx.life * 6 + i * 1.9)) * 0.35
+				n.scale = n.scale.lerp(Vector3.ONE, minf(1, 7 * dt))
+				thud(n.global_position, 1.6 * dt, 16)
+			"ward":
+				n.get_child(0).rotation.y += dt * 0.7
 			"wolf": run_wolf(n, g, dt)
-			"shroom", "sapling":
+			"shroom", "sapling", "bunch":
 				n.scale = n.scale.lerp(Vector3.ONE, minf(1, 9 * dt))
 				if g.kind == "sapling": n.rotation.z = 0.05 * sin(fx.life * 2.4 + id)
 
@@ -437,6 +452,10 @@ func boom(at: Vector3, what: String) -> void:
 			for i in 7: rise("spike", at + Vector3(2.6, 0, 0).rotated(Vector3.UP, i * TAU / 7), 0.6 + 0.1 * (i % 3), 0.6)
 			Sfx.play("slam", at, 6, 0.75)
 			thud(at, 1.0, 22)
+		"avalanche":
+			fx.snow(at, 30, 6, 1.4)
+			fx.splinters(at, 14, 6)
+			Sfx.play("slam", at, 2, 0.8)
 		"twister":
 			dust(at, 14, 3)
 			fx.leaves(at + Vector3.UP, 24, 6)
@@ -447,6 +466,39 @@ func boom(at: Vector3, what: String) -> void:
 			fx.stain(at, "crack", Color(0.06, 0.045, 0.03), 3.2, 5.0)
 			Sfx.play("boulder_hit", at, 3)
 			thud(at, 0.55, 16)
+
+## Something is about to come down: a ring on the ground, and the icicle that grows above it.
+func aimed(at: Vector3, what: String, r: float, time: float) -> void:
+	var col := Color(0.65, 0.92, 1, 0.85) if what == "icicle" else Color(1, 0.85, 0.4, 0.85)
+	var ring := fx.wave(at, r, col, 0.0)
+	ring.create_tween().tween_callback(ring.queue_free).set_delay(time)
+	if what == "bolt":
+		fx.bits("star", at + Vector3.UP * 0.3, Color(1, 0.92, 0.6), {n = 12, speed = 2.0, size = 0.2, life = time, grav = 2.0, spread = 60.0, radius = r * 0.6})
+		return
+	Sfx.play("freeze", at, 0, 1.2)
+	var m := Fx.prop("ice", self, Vector3.ZERO, 0.2)
+	m.global_position = at + Vector3.UP * 6.5
+	m.rotation.x = PI
+	fx.snow(m.global_position, 10, 1.5)
+	var t := m.create_tween()
+	t.tween_property(m, "scale", Vector3(1.5, 2.9, 1.5), time * 0.72).set_ease(Tween.EASE_OUT)
+	t.tween_property(m, "global_position", at + Vector3.UP * 2.4, time * 0.28).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	t.tween_callback(m.queue_free)
+
+func strike(at: Vector3, what: String, r: float) -> void:
+	if what == "icicle":
+		fx.splinters(at + Vector3.UP * 0.6, 26, 8)
+		rise("ice", at, 0.8, 0.5)
+		fx.wave(at, r * 1.4, Color(0.75, 0.94, 1, 0.8), 0.4)
+		fx.stain(at, "crack", Color(0.75, 0.9, 1), 3.0, 4.0)
+		Sfx.play("shatter", at, 2)
+		thud(at, 0.4, 14)
+	else:
+		fx.bolt(at)
+		fx.quake(at, r * 1.3, 0.5)
+		fx.stain(at, "splat", Color(0.04, 0.03, 0.02), 2.2, 6.0)
+		Sfx.play("thunder", at, 3)
+		thud(at, 0.55, 20)
 
 ## A stone spike that shoots up and sinks back.
 func spike(at: Vector3) -> void:
@@ -570,6 +622,46 @@ func show_thing(a: Array) -> void:
 				p.radial_accel_max = -8
 				p.local_coords = true
 			fx.bits("soft", Vector3.UP * 0.2, Color(Fx.DUST, 0.45), {n = 16, speed = 2.2, size = 0.6, grow = 2.0, life = 0.8, grav = 1.0, spread = 85.0, radius = 0.7, loop = true, to = root})
+		"ice":
+			var sheet := fx.wave(a[3], a[5], Color(0.72, 0.92, 1, 1.0), 0.0)
+			sheet.reparent(root)
+			for i in 4: sprout("ice", root, Vector3(float(a[5]) * (0.55 + 0.12 * i), -0.05, 0).rotated(Vector3.UP, i * 2.4 + a[0]), 0.16 + 0.05 * (i % 3), i * 1.3, 0.0)
+			fx.stain(a[3], "splat", Color(0.8, 0.94, 1), float(a[5]) * 2.3, float(a[6]) - 2.0)
+			Sfx.play("ice", a[3], -10, 1.2)
+		"avalanche":
+			for i in 13:
+				var x := (i % 7 - 3.0) / 3.0 * float(a[5]) if i < 7 else (i - 9.5) / 2.5 * float(a[5]) * 0.85
+				var m := Fx.prop("snow", root, Vector3(x, 0.75 if i < 7 else 1.5, 0.35 * absf(x) * 0.6 + (0.0 if i < 7 else 0.8)), 1.05 + 0.25 * (i * 5 % 4) / 3.0)
+				m.set_meta("y", m.position.y - 0.2)
+				m.rotation = Vector3(i, i * 2, 0)
+			for i in 3:
+				fx.bits("soft", Vector3((i - 1) * float(a[5]) * 0.65, 0.8, 0.4), Color(0.94, 0.98, 1, 0.65), {n = 24, speed = 2.4, size = 1.1, grow = 2.4, life = 1.0, grav = 0.5, spread = 80.0, radius = 1.0, loop = true, to = root})
+				fx.bits("rock", Vector3((i - 1) * float(a[5]) * 0.65, 0.8, -0.3), Color(1.7, 2.0, 2.2), {n = 12, speed = 5.0, size = 0.12, life = 0.7, spread = 60.0, radius = 1.0, loop = true, to = root})
+			root.scale = Vector3(0.3, 0.15, 0.3)
+		"bunch":
+			Fx.prop("bunch", root, Vector3.ZERO, 1.15)
+			fx.wave(a[3], 0.8, Color(FRIEND if ours else FOE, 0.7), 0.0).reparent(root)
+			fx.bits("glow", Vector3.UP * 0.4, Color(1, 0.55, 0.2), {n = 5, speed = 0.4, size = 0.12, life = 1.6, grav = 0.4, radius = 0.4, loop = true, to = root})
+			root.scale = Vector3.ONE * 0.1
+		"ward":
+			var spin := Node3D.new()
+			root.add_child(spin)
+			for i in 14:
+				var p := Vector3(float(a[5]), 0, 0).rotated(Vector3.UP, i * TAU / 14)
+				if i % 2: sprout("bunch", spin, p, 0.75, i * 1.1, 0.02 * i)
+				else: sprout("root", spin, p, 0.95, i * TAU / 14 + PI / 2, 0.02 * i)
+			fx.wave(a[3], a[5], Color(1, 0.5, 0.18, 0.8) if ours else Color(1, 0.25, 0.1, 0.9), 0.0).reparent(root)
+			var tube := Body.rod(float(a[5]), float(a[5]), 2.6)
+			tube.cap_top = false
+			tube.cap_bottom = false
+			tube.radial_segments = 40
+			var mat := Fx.shader("swirl", Color(1, 0.55, 0.2, 0.32))
+			mat.set_shader_parameter("up", 1.0)
+			mat.set_shader_parameter("spin", 0.8)
+			fx.shape(tube, mat, Vector3.UP * 1.3, root)
+			var leaves := fx.bits("leaf", Vector3.UP * 0.8, Color(0.85, 0.25, 0.08), {n = 26, speed = 0.8, size = 0.16, life = 1.6, grav = 0.3, radius = float(a[5]) * 0.95, loop = true, to = root, col2 = Color(0.98, 0.65, 0.2)})
+			leaves.tangential_accel_min = 3
+			leaves.tangential_accel_max = 6
 		"wolf":
 			root.add_child(Body.jointed("wolf", Body.paint_of(0)))
 			fx.bits("soft", a[3] + Vector3.UP * 0.5, Color(0.75, 0.86, 1, 0.6), {n = 9, speed = 2.0, size = 0.9, grow = 2.0, life = 1.0, grav = 0.4, radius = 0.5})
@@ -633,7 +725,11 @@ func leave(n: Node3D, what: String) -> void:
 		return
 	var t := n.create_tween()
 	if what == "twister": t.tween_property(n, "scale", Vector3(1.8, 0.1, 1.8), 0.25)
-	elif what in ["shroom", "sapling"]: t.tween_property(n, "scale", Vector3.ONE * 0.05, 0.2)
+	elif what == "avalanche":
+		fx.snow(n.global_position + Vector3.UP, 26, 5, 1.6)
+		t.tween_property(n, "scale", Vector3(1.15, 0.05, 1.3), 0.35)
+	elif what == "ice": t.tween_property(n, "scale", Vector3(0.7, 0.05, 0.7), 0.3)
+	elif what in ["shroom", "sapling", "bunch"]: t.tween_property(n, "scale", Vector3.ONE * 0.05, 0.2)
 	else: t.tween_property(n, "position:y", n.position.y - (11.5 if what == "cage" else 3.4), 0.5).set_ease(Tween.EASE_IN)
 	t.tween_callback(n.queue_free)
 	if what == "cage": Sfx.play("grow", n.global_position, -2, 0.7)
@@ -687,11 +783,12 @@ func act(slot: int, a: int, i: int) -> void:
 			else: punch(f, -1 if i == 0 else 1, float(d.range), false)
 			if mine: kick += Vector3(-0.05, 0, 0) if i == 2 else Vector3(-0.012, 0, 0.025 * (1 if i == 0 else -1))
 		"shot":
-			Sfx.play({"boulder": "throw", "sap": "sap"}.get(d.shape, "shard"), at, db, 0.85 if a == 1 and i == 2 else 1.0)
+			Sfx.play({"boulder": "throw", "sap": "sap", "berry": "berry"}.get(d.shape, "shard"), at, db, 0.85 if a == 1 and i == 2 else 1.0)
 			if mine: kick += Vector3(0.01, 0, 0)
 			var from := f.eye() + f.look() * (0.9 if mine else 0.7) + Vector3.DOWN * 0.25
 			match str(d.shape):
 				"shard": fx.leaves(from, 4 if i < 2 else 9, 3, Color(0.95, 0.92, 0.82), Fx.GOLD, 0.1)
+				"berry": fx.leaves(from, 5, 3, Color(0.85, 0.25, 0.08), Color(0.98, 0.65, 0.2), 0.09)
 				"thorn": fx.leaves(from, 8, 4, Color(0.4, 0.6, 0.25), Color(0.3, 0.45, 0.2), 0.12)
 				"sap": fx.drops(from, SKINS.sap, 10, 3, 0.05)
 				"skip": fx.drops(from, Color(0.7, 0.87, 0.95), 14, 4, 0.05)
@@ -772,6 +869,32 @@ func act(slot: int, a: int, i: int) -> void:
 			fx.ultimate(f, Fx.GREEN, 7)
 			thud(at, 0.9, 25)
 		"heal": Sfx.play("heal", at, db)
+		"breath": Sfx.play("breath", at, db + 3)
+		"skate":
+			Sfx.play("ice", at, db + 1)
+			fx.snow(f.global_position + Vector3.UP * 0.3, 14, 3)
+		"icicle": Sfx.play("ice", at, db - 3, 0.8)
+		"avalanche":
+			Sfx.play("avalanche", at, db + 4)
+			Sfx.play("roar", at, db - 2, 0.7)
+			fx.ultimate(f, Color(0.75, 0.94, 1), 7)
+			thud(at, 0.9, 25)
+			if mine: Sfx.rumble(0.4, 1.0, 1.2)
+		"flock":
+			Sfx.play("bird", at, db + 3)
+			Sfx.play("flutter", at, db)
+			fx.leaves(at + Vector3.UP * 0.6, 16, 4, Color(0.72, 0.58, 0.48), Color(0.9, 0.3, 0.1), 0.13)
+		"berries":
+			Sfx.play("berry", at, db, 0.8)
+			fx.leaves(at, 14, 4, Color(0.85, 0.25, 0.08), Color(0.98, 0.65, 0.2), 0.14)
+		"ward":
+			Sfx.play("ward", at, db, 1.2)
+			fx.wave(f.global_position, 3.6, Color(1, 0.55, 0.2, 0.9), 0.4)
+			fx.leaves(at, 24, 6, Color(0.85, 0.25, 0.08), Color(0.98, 0.65, 0.2), 0.18)
+		"thunder":
+			Sfx.play("thunder", at, db, 0.6)
+			fx.ultimate(f, Color(1, 0.82, 0.4), 7)
+			thud(at, 0.7, 25)
 		"armor":
 			Sfx.play("ward", at, db)
 			fx.flash(at, Color(0.75, 0.95, 1), 1.8 if not mine else 0.5)
@@ -781,7 +904,6 @@ func act(slot: int, a: int, i: int) -> void:
 		"zone":
 			Sfx.play("ward", at, db, 0.7)
 			fx.ultimate(f, Color(0.6, 1, 0.35), 7)
-		"storm": Sfx.play("storm", at, db); Sfx.play("storm", at, db - 2, 0.8)
 		"rain":
 			Sfx.play("roar", at, db, 0.75)
 			if mine: Sfx.rumble(0.2, 0.8, 0.8)
@@ -814,7 +936,12 @@ func on_event(type: String, a: Array) -> void:
 			m.global_position = a[3]
 			if (a[4] as Vector3).length() > 0.1: aim(m, a[4])
 			var size: float = a[6] * (1.15 if a[2] == "shard" else 1.0)
-			Fx.prop("pinecone" if a[2] == "stone" else (a[2] if a[2] in ["shard", "sap", "thorn", "skip", "needle"] else "boulder"), m, Vector3.ZERO, size).set_meta("size", size)
+			if a[2] == "bird":
+				var b := Fx.bird(m, Vector3.ZERO, 1.5)
+				b.set_meta("size", 1.5)
+				Sfx.play("bird", a[3], -2)
+				Sfx.play("flutter", a[3], -6)
+			else: Fx.prop("pinecone" if a[2] == "stone" else (a[2] if a[2] in ["shard", "sap", "thorn", "skip", "needle", "berry"] else "boulder"), m, Vector3.ZERO, size).set_meta("size", size)
 			fx.trail(m, a[2], a[6])
 			if a[2] == "needle":         # the sapling that shot it turns that way and jerks
 				for id in marks:
@@ -838,6 +965,14 @@ func on_event(type: String, a: Array) -> void:
 							fx.drops(a[1], col, 20, 4, 0.08)
 							fx.stain(a[1], "splat", Color(0.95, 0.6, 0.08), 1.3)
 							Sfx.play("sap_hit", a[1])
+						"bird":
+							fx.leaves(a[1], 9, 3, Color(0.72, 0.58, 0.48), Color(0.45, 0.4, 0.38), 0.1)
+							Sfx.play("flutter", a[1], -3, 1.2)
+						"berry":
+							fx.drops(a[1], col, 14, 4, 0.06)
+							fx.leaves(a[1], 6, 3, Color(0.85, 0.25, 0.08), Color(0.98, 0.65, 0.2), 0.1)
+							fx.wave(a[1], 1.3, Color(1, 0.45, 0.15, 0.6), 0.25)
+							Sfx.play("berry", a[1], 0)
 						_:
 							match shape:
 								"shard": fx.leaves(a[1], 5, 3, Color(0.95, 0.92, 0.82), Color(0.75, 0.6, 0.4), 0.09)
@@ -865,10 +1000,11 @@ func on_event(type: String, a: Array) -> void:
 			if w.fighters.has(a[0]):
 				var v: Fighter = w.fighters[a[0]]
 				bleed(v, 60)
-				if v.def.side == "troll":
+				if v.def.id == "frost_troll": fx.splinters(v.middle(), 34, 8)
+				elif v.def.side == "troll":
 					fx.rocks(v.middle(), 26, 7, 0.16)
 				else:
-					fx.leaves(v.middle(), 46, 7, Body.SKIN[v.def.id], {"birch": Color(0.8, 0.8, 0.25), "old_spruce": Color(0.2, 0.42, 0.22), "twisted_pine": Color(0.35, 0.55, 0.25)}[v.def.id], 0.24)
+					fx.leaves(v.middle(), 46, 7, Body.SKIN[v.def.id], {"birch": Color(0.8, 0.8, 0.25), "old_spruce": Color(0.2, 0.42, 0.22), "twisted_pine": Color(0.35, 0.55, 0.25), "rowan": Color(0.88, 0.32, 0.1)}[v.def.id], 0.24)
 				fx.stain(v.middle(), "splat", blood(v), 3.2)
 				fx.dust(v.global_position, 34, 4)
 				Sfx.play("die_troll" if v.def.side == "troll" else "die_tree", v.middle(), 3)
@@ -894,6 +1030,28 @@ func on_event(type: String, a: Array) -> void:
 		"timber": fell(a[0], a[1])
 		"boom": boom(a[0], a[1])
 		"spike": spike(a[0])
+		"aimed": aimed(a[0], a[1], a[2], a[3])
+		"strike": strike(a[0], a[1], a[2])
+		"freeze":
+			if w.fighters.has(a[0]):
+				var v: Fighter = w.fighters[a[0]]
+				Sfx.play("freeze", v.middle(), 3)
+				fx.snow(v.middle(), 16, 3)
+				fx.flash(v.middle(), Color(0.75, 0.95, 1), 1.8)
+				hud.note(a[0], "Frozen solid!")
+		"shatter":
+			if w.fighters.has(a[0]):
+				Sfx.play("shatter", w.fighters[a[0]].middle(), 4)
+				fx.splinters(w.fighters[a[0]].middle(), 40, 9)
+				thud(w.fighters[a[0]].middle(), 0.4, 14)
+		"eat":
+			Sfx.play("berry", a[0], 1, 0.8)
+			fx.drops(a[0] + Vector3.UP * 0.3, Color(0.85, 0.2, 0.06), 16, 4, 0.06)
+			if a[2]:
+				Sfx.play("heal", a[0], -4, 1.4)
+				fx.bits("glow", a[0] + Vector3.UP * 0.4, Color(0.6, 1, 0.4), {n = 16, speed = 2.6, size = 0.16, life = 1.0, grav = 1.5, spread = 40.0, radius = 0.5})
+				hud.note(a[1], "Berries: healthier")
+			else: hud.note(a[1], "Berries trampled")
 		"vine": vine(a)
 		"chip":
 			if w.things.has(a[0]):
@@ -1024,7 +1182,7 @@ func punch(f: Fighter, s: int, reach: float, big: bool) -> void:
 
 ## The swipe of a blow from above, or of a spin.
 func swipe(f: Fighter, i: int, reach: float) -> void:
-	var claws: bool = f.def.id in ["twisted_pine", "old_spruce", "birch"]
+	var claws: bool = f.def.id in ["twisted_pine", "old_spruce", "birch", "frost_troll", "rowan"]
 	var col: Color = SWING.get(f.def.id, Color(0.85, 1, 0.65))
 	if f == w.me:
 		fx.slash(cam, Vector3(0, -0.2, 0.05), 1.35, i, Color(col, 0.34 if i < 2 else 0.5), claws)

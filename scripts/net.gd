@@ -4,12 +4,16 @@ extends Node
 signal joined(info: Dictionary)
 signal failed(why: String)
 signal lost(why: String)
+signal lobby_changed
 
 const PORT := 27970
 const DISCOVERY := 27971
 const MAGIC := "TREESANDTROLLS?"
 
 var world = null
+## Everybody who has joined, and what will be played: {mode, size, map, playing, players = [[peer, name, fighter, camp]]}.
+## The host decides and tells the others. Empty when we are in no lobby.
+var lobby := {}
 var online := false
 var port := PORT
 var beacon: PacketPeerUDP = null
@@ -17,9 +21,9 @@ var nonce := str(randi())
 
 func _ready() -> void:
 	port = int(Cfg.args.get("port", PORT))
-	multiplayer.peer_disconnected.connect(func(id): if world and multiplayer.is_server(): world.drop_player(id))
+	multiplayer.peer_disconnected.connect(drop)
 	multiplayer.connected_to_server.connect(func(): hello.rpc_id(1, Cfg.PROTOCOL, Cfg.player_name, Cfg.fighter))
-	multiplayer.connection_failed.connect(func(): close(); failed.emit("No answer from that game. Check the address, that the host is in a game, and that the host's firewall allows it."))
+	multiplayer.connection_failed.connect(func(): close(); failed.emit("No answer from that game. Check the address, that the host has opened a lobby, and that the host's firewall allows it."))
 	multiplayer.server_disconnected.connect(func(): close(); lost.emit("The host closed the game."))
 
 func is_server() -> bool:
@@ -35,6 +39,7 @@ func host() -> Error:
 		return err
 	multiplayer.multiplayer_peer = p
 	online = true
+	lobby = {mode=Cfg.mode, size=Cfg.size, map=Cfg.map, playing=false, players=[[1, Cfg.player_name, Cfg.fighter, Cfg.camp]]}
 	beacon = PacketPeerUDP.new()
 	if beacon.bind(DISCOVERY) != OK:
 		push_warning("LAN discovery port %d is busy; others must join by address." % DISCOVERY)
@@ -62,6 +67,7 @@ func close() -> void:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	online = false
+	lobby = {}
 	if beacon:
 		beacon.close()
 	beacon = null
@@ -117,31 +123,72 @@ func find_games(seconds := 1.2) -> Array[Dictionary]:
 				# One host answers on several network cards: list it once.
 				if not found.any(func(g): return g.nonce == str(data.get("nonce"))):
 					found.append({address="%s:%d" % [ip, int(data.get("port", PORT))], name=Cfg.clean(str(data.get("name", "?")), 24),
-						players=int(data.get("players", 0)), mode=clampi(int(data.get("mode", 0)), 0, 2), nonce=str(data.get("nonce"))})
+						players=int(data.get("players", 0)), mode=clampi(int(data.get("mode", 0)), 0, Cfg.MODES.size() - 1), playing=data.get("playing") == true, nonce=str(data.get("nonce"))})
 	probe.close()
 	return found
 
 func _process(_d: float) -> void:
 	while beacon and beacon.get_available_packet_count() > 0:
 		var pkt := beacon.get_packet()
-		if pkt.get_string_from_ascii() != MAGIC or world == null:
+		if pkt.get_string_from_ascii() != MAGIC or lobby.is_empty():
 			continue
 		beacon.set_dest_address(beacon.get_packet_ip(), beacon.get_packet_port())
 		beacon.put_packet(JSON.stringify({game="TreesAndTrolls", proto=Cfg.PROTOCOL, port=port, nonce=nonce,
-			name=Cfg.player_name + "'s game", players=world.human_count(), mode=world.mode}).to_utf8_buffer())
+			name=Cfg.player_name + "'s game", players=lobby.players.size(), mode=lobby.mode, playing=lobby.playing}).to_utf8_buffer())
+
+# --- the lobby ---
+func room() -> int:
+	return 2 if lobby.mode == 2 else Cfg.MAX_PLAYERS
+
+func seat_of(id: int) -> Array:
+	for p in lobby.get("players", []):
+		if p[0] == id: return p
+	return []
+
+## The host tells everybody how the lobby looks now.
+func tell() -> void:
+	for p in lobby.players:
+		if p[0] > 1 and p[0] in multiplayer.get_peers(): lobby_is.rpc_id(p[0], lobby)
+	lobby_changed.emit()
+
+## Our own fighter and side.
+func choose() -> void:
+	if not online: return
+	if multiplayer.is_server(): picked(1, Cfg.fighter, Cfg.camp)
+	else: pick.rpc_id(1, Cfg.fighter, Cfg.camp)
+
+func picked(id: int, fighter: int, camp: int) -> void:
+	var p := seat_of(id)
+	if p.is_empty(): return
+	p[2] = clampi(fighter, 0, Cfg.fighters.size() - 1)
+	p[3] = clampi(camp, 0, 1)
+	if world: world.choose(id, p[2], p[3])
+	tell()
+
+func drop(id: int) -> void:
+	if lobby.is_empty() or not multiplayer.is_server(): return
+	lobby.players = lobby.players.filter(func(p): return p[0] != id)
+	if world: world.drop_player(id)
+	tell()
+
+func match_over() -> void:
+	lobby.playing = false
+	tell()
 
 # --- to the host ---
 @rpc("any_peer", "call_remote", "reliable")
 func hello(proto: int, pname: String, fighter: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if world == null or not multiplayer.is_server():
+	if lobby.is_empty() or not multiplayer.is_server():
 		return
 	if proto != Cfg.PROTOCOL:
 		refuse(id, "Different game version. Update both computers.")
-	elif world.human_count() >= world.max_humans():
+	elif lobby.players.size() >= room():
 		refuse(id, "That game is full.")
-	elif world.by_peer(id) == null:
-		world.admit(id, Cfg.clean(pname, 16), fighter)
+	elif seat_of(id).is_empty():        # takes the side with the fewest; whoever comes during a match fights from the next round
+		var trolls: int = lobby.players.filter(func(p): return p[3] == 0).size()
+		lobby.players.append([id, Cfg.clean(pname, 16), clampi(fighter, 0, Cfg.fighters.size() - 1), 0 if trolls * 2 < lobby.players.size() else 1])
+		tell()
 
 func refuse(id: int, why: String) -> void:
 	refused.rpc_id(id, why)
@@ -155,15 +202,20 @@ func cmds(list: PackedFloat32Array) -> void:
 		world.receive_cmds(multiplayer.get_remote_sender_id(), list)
 
 @rpc("any_peer", "call_remote", "reliable")
-func pick(fighter: int) -> void:
-	if world and multiplayer.is_server():
-		world.choose(multiplayer.get_remote_sender_id(), fighter)
+func pick(fighter: int, camp: int) -> void:
+	if multiplayer.is_server():
+		picked(multiplayer.get_remote_sender_id(), fighter, camp)
 
 # --- from the host ---
 @rpc("authority", "call_remote", "reliable")
 func refused(why: String) -> void:
 	close()
 	failed.emit(why)
+
+@rpc("authority", "call_remote", "reliable")
+func lobby_is(l: Dictionary) -> void:
+	lobby = l
+	lobby_changed.emit()
 
 @rpc("authority", "call_remote", "reliable")
 func welcome(info: Dictionary) -> void:

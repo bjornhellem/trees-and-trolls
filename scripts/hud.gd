@@ -70,7 +70,7 @@ func behind(me: Fighter) -> Array:
 	var out := []
 	for f in w.fighters.values():
 		var reach := 5.0 if f.def.attack.kind == "melee" and f.act == 1 else 22.0
-		if f.act != 0 and str(f.info(f.act).kind) not in ["heal", "armor", "trap", "wall", "decoy", "hook", "shroom", "sapling", "giant", "fly"] and w.hostile(me, f) and f.global_position.distance_to(me.global_position) < reach:
+		if f.act != 0 and str(f.info(f.act).kind) not in ["heal", "armor", "trap", "wall", "decoy", "hook", "shroom", "sapling", "giant", "fly", "skate", "flock", "berries", "ward"] and w.hostile(me, f) and f.global_position.distance_to(me.global_position) < reach:
 			var to: Vector3 = f.global_position - me.global_position
 			if absf(angle_difference(v.pad.yaw, atan2(-to.x, -to.z))) > 0.85:
 				out.append(f)
@@ -103,11 +103,14 @@ func _draw() -> void:
 		bar(Rect2(40, y - 20, 320, 7), me.guard / 100, Color(0.6, 0.85, 1))
 		text(Vector2(40, y - 34), me.def.name, 26, Color.WHITE, false)
 		var state := ""
-		if me.held > 0: state = "Held up"
+		if me.ice > 0: state = "Frozen solid"
+		elif me.held > 0: state = "Held up"
 		elif me.fear > 0: state = "Frightened: you cannot attack"
 		elif me.root > 0: state = "Held by roots"
 		elif me.stun > 0: state = "Stunned"
 		elif me.slow > 0: state = "Slowed"
+		elif w.icy(me): state = "Slipping on ice"
+		elif me.chill > 25: state = "Getting cold: %d%%" % int(me.chill)
 		elif Arena.wade(w.map, me.global_position) < 1: state = "Freezing" if w.map == 4 else "In the river"
 		if state: text(c + Vector2(0, 130), state, 22, Color(1, 0.8, 0.3))
 		var extra := []
@@ -118,6 +121,8 @@ func _draw() -> void:
 		if me.veil > 0: extra.append("Hidden %.1f" % me.veil)
 		if me.giant > 0: extra.append("Giant %.0f" % ceilf(me.giant))
 		if me.fly_t > 0: extra.append("Flying %.0f" % ceilf(me.fly_t))
+		if me.skate_t > 0: extra.append("Sliding %.1f" % me.skate_t)
+		if me.birds > 0: extra.append("%d waxwings: attack to send one" % int(me.birds))
 		if me.dig_t > 0: extra.append("Underground %.1f: attack to burst up" % me.dig_t)
 		for i in extra.size(): text(c + Vector2(0, 160 + i * 26), extra[i], 20, Color(0.85, 0.92, 1))
 		for i in 4:
@@ -159,14 +164,16 @@ func _draw() -> void:
 		text(Vector2(c.x, c.y + 92), Arena.HINTS[w.map], 20, Color(1, 1, 1, minf(1, hint)))
 	# Scores
 	var rows := []
-	if w.mode == 1:
+	if w.sides():
 		rows = [["Trolls", 0], ["Trees", 1]]
+		if w.mode == 3:       # who each side plays now
+			for r in rows: r[0] = "%s: %s" % [r[0], Cfg.fighters[w.rank(r[1])].name]
 	else:
 		for f in w.fighters.values():
 			rows.append([f.pname, f.team])
 	for i in rows.size():
 		var mine: bool = me != null and rows[i][1] == me.team
-		text(Vector2(size.x - 330, 45 + i * 26), "%s  %s" % ["●".repeat(w.wins.get(rows[i][1], 0)) + "○".repeat(World.WINS - w.wins.get(rows[i][1], 0)), rows[i][0]], 18, View.FRIEND if mine else Color.WHITE, false)
+		text(Vector2(size.x - (330 if w.mode != 3 else 370), 45 + i * 26), "%s  %s" % ["●".repeat(w.wins.get(rows[i][1], 0)) + "○".repeat(w.goal() - w.wins.get(rows[i][1], 0)), rows[i][0]], 18, View.FRIEND if mine else Color.WHITE, false)
 	if w.phase == World.FIGHT:
 		text(Vector2(c.x, 48), "%d:%02d" % [int(w.clock) / 60, int(w.clock) % 60], 28)
 		if w.clock > World.ROUND_TIME - 0.8:

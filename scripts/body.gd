@@ -4,9 +4,9 @@ extends Node3D
 ## Also small helpers for simple shapes, used by the effects.
 enum {ROOT, TORSO, HEAD, JAW, ARML, ARMR, FOREL, FORER, LEGL, LEGR, SHINL, SHINR, TAIL}
 const PARENT := [-1, ROOT, TORSO, HEAD, TORSO, TORSO, ARML, ARMR, ROOT, ROOT, LEGL, LEGR, TORSO]
-const STYLE := {"mountain_troll": 0, "birch": 1, "forest_troll": 0, "bridge_troll": 3, "old_spruce": 2, "twisted_pine": 2}
+const STYLE := {"mountain_troll": 0, "birch": 1, "forest_troll": 0, "bridge_troll": 3, "old_spruce": 2, "twisted_pine": 2, "frost_troll": 0, "rowan": 2}
 const SKIN := {"mountain_troll": Color(0.46, 0.45, 0.4), "birch": Color(0.88, 0.87, 0.82), "forest_troll": Color(0.42, 0.47, 0.3),
-	"bridge_troll": Color(0.36, 0.42, 0.48), "old_spruce": Color(0.33, 0.25, 0.19), "twisted_pine": Color(0.52, 0.34, 0.23)}
+	"bridge_troll": Color(0.36, 0.42, 0.48), "old_spruce": Color(0.33, 0.25, 0.19), "twisted_pine": Color(0.52, 0.34, 0.23), "frost_troll": Color(0.44, 0.58, 0.66), "rowan": Color(0.55, 0.52, 0.47)}
 var f: Fighter
 var bones: Skeleton3D
 var arms: Array[Vector3] = [Vector3(0, 0.2, 0), Vector3(0, 0.2, 0)]     # shoulder forward, elbow, shoulder out
@@ -156,13 +156,15 @@ func pose(a: int, i: int, s: int, go: bool) -> Vector3:
 			if d.shape == "boulder": return Vector3(1.1, 0, 0) if go else Vector3(3.0, 0, 0.1 * s)
 			if a == 1 and i < 2 and s != (-1 if i == 0 else 1): return Vector3(0.5, 0, 0.1 * s)
 			return Vector3(1.7, 0, 0) if go else Vector3(0.7, 0, 0.5 * s)
-		"twister", "toll", "hook", "fault": return Vector3(1.6, 0, 0.1 * s) if go else Vector3(0.6, 0, 0.7 * s)
-		"giant": return Vector3(0.6, 0, 1.3 * s)
+		"breath": return Vector3(1.5, 0, 0.35 * s) if go else Vector3(0.3, 0, 1.0 * s)
+		"twister", "toll", "hook", "fault", "avalanche", "berries": return Vector3(1.6, 0, 0.1 * s) if go else Vector3(0.6, 0, 0.7 * s)
+		"giant", "ward": return Vector3(0.6, 0, 1.3 * s)
+		"flock", "thunder", "icicle": return Vector3(3.0, 0, 0.35 * s) if go else Vector3(2.4, 0, 0.9 * s)
 		"grab", "reel": return Vector3(2.7, 0, 0) if go else Vector3(1.4, 0, 0.45 * s)
 		"burst":
 			if float(d.arc) > 100: return Vector3(1.5, 0, 1.3 * s) if go else Vector3(1.5, 0, -0.9 * s)
 			return Vector3(0.3, 0, 1.3 * s) if go else Vector3(1.2, 0, -0.6 * s)
-		"dash", "leap": return Vector3(-1.2, 0, 0.3 * s)
+		"dash", "leap", "skate": return Vector3(-1.2, 0, 0.3 * s)
 		"rush": return Vector3(1.6, 0, -0.5 * s) if go else Vector3(-1.0, 0, 0.3 * s)
 	return Vector3(0.7, 0, -0.2 * s) if go else Vector3(2.9, 0, 0.3 * s)
 
@@ -212,11 +214,13 @@ func update(dt: float, at: Vector3, colour: Color) -> void:
 		happened.emit("scuff", at)
 	var walks := f.alive and f.grounded and f.dodge_t <= 0 and pace > 1.0
 	var before := stride
+	if f.skate_t > 0 or f.ice > 0: walks = false
 	if walks: stride += pace * dt * (1.5 if big else 2.0)
 	if walks and floori(before / PI) != floori(stride / PI):
 		Sfx.play("step_troll" if big else "step_tree", at, (-9.0 if own else -2.0) if big else (-15.0 if own else -8.0))
 		happened.emit("step", at)
-	limbs(real, pace, push)
+	paint.set_shader_parameter("cold", 0.85 if f.ice > 0 else clampf(f.chill / 100.0, 0, 1) * 0.45)
+	if f.ice <= 0: limbs(real, pace, push)      # frozen in the middle of a movement
 	shield.visible = f.blocking or f.armor_t > 0
 	shield.material_override.set_shader_parameter("color", Color(0.8, 0.95, 1) if f.armor_t > 0 else Color(0.5, 0.8, 1, 0.8))
 	shield.material_override.set_shader_parameter("hit", flash)
@@ -230,7 +234,7 @@ func turn(bone: int, x: float, y := 0.0, z := 0.0) -> void:
 func limbs(dt: float, pace: float, push: Vector3) -> void:
 	life += dt
 	var go := swing > 0.15
-	var amount := minf(1, pace / 3) if f.grounded else 0.0
+	var amount := minf(1, pace / 3) if f.grounded and f.skate_t <= 0 else 0.0
 	var walk := sin(stride) * amount
 	var limp := f.stun > 0 or f.held > 0
 	for i in 2:
@@ -242,6 +246,7 @@ func limbs(dt: float, pace: float, push: Vector3) -> void:
 			hip = 0.75 if s > 0 else 0.1
 			bend = 1.1 if s > 0 else 0.7
 		if f.dodge_t > 0: hip = 0.5 * s; bend = 0.8
+		if f.skate_t > 0 and f.grounded: hip = 0.35 + 0.45 * sin(life * 4) * s; bend = 0.55
 		if limp and not f.grounded: hip = 0.3 * sin(life * 9 + i * 2); bend = 0.6
 		var k := minf(1, 18 * dt)
 		var hip_was := bones.get_bone_pose_rotation(LEGL + i).get_euler().x
@@ -261,6 +266,8 @@ func limbs(dt: float, pace: float, push: Vector3) -> void:
 		if f.blocking: goal = Vector3(1.0, 1.5, -0.35 * s)
 		if f.carry > 0: goal = Vector3(2.0, 0.25, 0.05 * s)
 		if f.fly_t > 0 and f.act == 0 and not go: goal = Vector3(0.2, 0.2, 1.4 * s + sin(life * 14) * 0.2 * s)
+		if f.skate_t > 0 and f.act == 0 and not go: goal = Vector3(-0.5 + 0.4 * sin(life * 4) * s, 0.4, 0.8 * s)
+		if f.storm_t > 0: goal = Vector3(1.5, 0.3, 0.35 * s)
 		if f.fear > 0: goal = Vector3(1.7 + randf() * 0.1, 1.7, -0.4 * s)
 		if limp: goal = Vector3(-0.3 + 0.3 * sin(life * 13 + i), 0.5, 0.8 * s)
 		arms[i] = arms[i].lerp(goal, minf(1, (40 if swing > 0.6 else 24) * dt))
@@ -268,7 +275,7 @@ func limbs(dt: float, pace: float, push: Vector3) -> void:
 		turn(FOREL + i, arms[i].y)
 	var want := Vector3(push.z * 0.055, 0, -push.x * 0.05)
 	if f.act == 6: want.x -= 0.5
-	elif f.dodge_t > 0 or f.dash_t > 0: want.x -= 0.4
+	elif f.dodge_t > 0 or f.dash_t > 0 or f.skate_t > 0: want.x -= 0.4
 	elif f.stun > 0: want.x += 0.28 + 0.1 * sin(f.stun * 25)
 	elif f.act != 0: want.x += 0.16
 	elif swing > 0.4: want.x -= 0.22
@@ -283,7 +290,7 @@ func limbs(dt: float, pace: float, push: Vector3) -> void:
 	turn(HEAD, clampf(f.pitch, -0.7, 0.7) * 0.7 - lean.x * 0.8, -lean.y * 0.85, -lean.z * 0.6 + (0.25 * sin(life * 22) if f.fear > 0 or f.stun > 0 else 0.03 * sin(life * 0.9)))
 	# mouth, eyes and tail
 	var open := 0.0
-	if f.act > 1 or f.stun > 0 or f.held > 0 or f.fear > 0: open = 1.0
+	if f.storm_t > 0 or f.act > 1 or f.stun > 0 or f.held > 0 or f.fear > 0: open = 1.0
 	elif go: open = 1.0 if did > 1 else 0.6
 	elif f.act == 1: open = 0.25
 	mouth = lerpf(mouth, open, minf(1, 16 * dt))

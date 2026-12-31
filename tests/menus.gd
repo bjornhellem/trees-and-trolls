@@ -21,6 +21,23 @@ func _ready() -> void:
 	m.options()
 	await wait(0.3)
 	await snap("menu_settings")
+	Cfg.mode = 3
+	m.play()
+	await wait(0.4)
+	await snap("menu_ranks")
+	Net.online = true
+	Net.lobby = {mode = 3, size = 4, map = 1, playing = false, players = [[1, "Player", 6, 0], [7, "Guest", 7, 1], [8, "Sixteen letters!", 3, 1], [9, "Another guest", 5, 0]]}
+	m.lobby_page()
+	await wait(0.4)
+	await snap("menu_lobby")
+	Net.lobby.mode = 0
+	Cfg.mode = 0
+	m.lobby_page()
+	await wait(0.4)
+	await snap("menu_lobby2")
+	Net.lobby = {}
+	Net.online = false
+	Cfg.mode = 0
 	Updater.found = {version = "9.9.9", size = 1, notes = "What is new is told here."}
 	m.title()
 	await wait(0.3)
