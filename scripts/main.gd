@@ -21,6 +21,11 @@ func _ready() -> void:
 	Net.joined.connect(func(info): begin(info.mode, info.size, false, false, info.map))
 	Net.failed.connect(func(why): leave(why))
 	Net.lost.connect(func(why): leave(why))
+	if Cfg.args.has("net-test"):          # tests: what the network looks like from inside the game
+		print("net-test: blocked=%s, joining=%s" % [Net.blocked(), Net.blocked(str(Cfg.args["net-test"]))])
+		print("net-test: found=%s" % [await Net.find_games()])
+		get_tree().quit()
+		return
 	if Cfg.args.has("host"):
 		host()
 	elif Cfg.args.has("join"):
@@ -348,7 +353,7 @@ func together() -> void:
 	n.text_changed.connect(func(t): Cfg.player_name = Cfg.clean(t, 16))
 	h.add_child(n)
 	match_choices(a)
-	button(a, "Host a game on this network", func(): Cfg.save(); host())
+	button(a, "Host a game on this network", func(): Cfg.save(); if not no_network(): host())
 	var b := board(v, 520)
 	button(b, "Find games on this network", search)
 	var roll := ScrollContainer.new()       # many games must not push the page apart
@@ -368,13 +373,28 @@ func together() -> void:
 	button(v, "Back", func(): Cfg.save(); title())
 	if Cfg.pad: focus_first.call_deferred()
 
+## Tells the player when macOS does not let the game use the local network.
+func no_network(address := "") -> bool:
+	if not Net.blocked(address): return false
+	network_help()
+	return true
+
+func network_help() -> void:
+	var v := box("macOS is blocking the network")
+	label(v, "The game may not use your local network yet. If macOS asks, choose Allow. Otherwise open the settings, find Local Network under Privacy & Security, and turn on Trees and Trolls. If it is already on, turn it off and on again. Then quit the game and open it again.", 20)
+	button(v, "Open the settings", func(): OS.shell_open("x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork"))
+	button(v, "Back", together)
+	if Cfg.pad: focus_first.call_deferred()
+
 func connect_to(address: String) -> void:
 	Cfg.last_ip = address.strip_edges()
 	Cfg.save()
 	Net.close()
+	if not address.strip_edges().begins_with("127.") and no_network(address): return
 	status.text = "Connecting..." if Net.join(address) == OK else "That address does not look right. Example: 192.168.1.20"
 
 func search() -> void:
+	if no_network(): return
 	status.text = "Looking for games..."
 	var games: Array[Dictionary] = await Net.find_games()
 	if status == null:

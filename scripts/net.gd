@@ -19,7 +19,7 @@ func _ready() -> void:
 	port = int(Cfg.args.get("port", PORT))
 	multiplayer.peer_disconnected.connect(func(id): if world and multiplayer.is_server(): world.drop_player(id))
 	multiplayer.connected_to_server.connect(func(): hello.rpc_id(1, Cfg.PROTOCOL, Cfg.player_name, Cfg.fighter))
-	multiplayer.connection_failed.connect(func(): close(); failed.emit("Could not connect to that game."))
+	multiplayer.connection_failed.connect(func(): close(); failed.emit("No answer from that game. Check the address, that the host is in a game, and that the host's firewall allows it."))
 	multiplayer.server_disconnected.connect(func(): close(); lost.emit("The host closed the game."))
 
 func is_server() -> bool:
@@ -66,15 +66,41 @@ func close() -> void:
 		beacon.close()
 	beacon = null
 
+## The addresses that reach everyone on our networks. The size of a network is not known here, so the common ones
+## are all tried: 256 addresses, as most homes have, up to 4096.
+static func everyone(mine: PackedStringArray) -> Array:
+	var out := {}
+	for ip in mine:
+		if ip.count(".") != 3 or ip.begins_with("127.") or ip.begins_with("169.254."): continue
+		var p := ip.split(".")
+		for more in [0, 1, 3, 7, 15]:
+			out["%s.%s.%d.255" % [p[0], p[1], int(p[2]) | more]] = 1
+	return out.keys()
+
+## Whether macOS keeps the game off the local network: then every send there fails at once. Trying also makes macOS
+## ask the player, the first time. The two addresses reach the whole network, so they never fail just because a
+## computer is switched off, as a single computer's address does.
+func blocked(address := "") -> bool:
+	if OS.get_name() != "macOS" or everyone(IP.get_local_addresses()).is_empty(): return false
+	var probe := PacketPeerUDP.new()
+	probe.set_broadcast_enabled(true)
+	probe.bind(0)
+	var tries := ["255.255.255.255", "224.0.0.251"]
+	var there := address.strip_edges().get_slice(":", 0)
+	if there.is_valid_ip_address(): tries.append(there)
+	var sent := false
+	for t in tries:
+		probe.set_dest_address(t, DISCOVERY)
+		if probe.put_packet(MAGIC.to_ascii_buffer()) == OK: sent = true
+	probe.close()
+	return not sent
+
 func find_games(seconds := 1.2) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var probe := PacketPeerUDP.new()
 	probe.set_broadcast_enabled(true)
 	probe.bind(0)
-	var targets := {"255.255.255.255": 1, "127.0.0.1": 1}
-	for ip in IP.get_local_addresses():
-		if ip.count(".") == 3 and not ip.begins_with("127."):
-			targets[ip.substr(0, ip.rfind(".")) + ".255"] = 1
+	var targets := ["255.255.255.255", "127.0.0.1"] + everyone(IP.get_local_addresses())
 	var end := Time.get_ticks_msec() + int(seconds * 1000)
 	var next := 0
 	while Time.get_ticks_msec() < end:

@@ -11,7 +11,9 @@ Six fighters, four nature maps, a training ground, bots, LAN play and controller
 Get the newest version from [Releases](https://github.com/bjornhellem/trees-and-trolls/releases/latest).
 
 - **Windows** (64-bit): unpack `TreesAndTrolls-windows.zip` and open `TreesAndTrolls.exe`. Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*.
-- **Mac**: unpack `TreesAndTrolls-mac.zip`, move the game to *Applications* and open it. The game is not registered with Apple, so the first time macOS refuses: go to *System Settings > Privacy & Security* and choose *Open Anyway*.
+- **Mac**: unpack `TreesAndTrolls-mac.zip`, move the game to *Applications* and open it. It is signed and approved by Apple.
+
+**Playing together on a Mac:** macOS asks whether the game may use your local network. Choose *Allow*. If you missed it, turn the game on under *System Settings > Privacy & Security > Local Network* and open the game again.
 
 **Updating:** the game looks for a new version when it starts and shows an *Update* button in the main menu. It is also under *Settings and controls*, where the check at start can be turned off. The check asks GitHub for the newest release and sends nothing about you or your game.
 
