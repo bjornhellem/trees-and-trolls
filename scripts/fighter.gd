@@ -2,7 +2,7 @@ class_name Fighter
 extends CharacterBody3D
 ## One fighter. step() runs one tick from one command. The host runs it for everyone; a client
 ## runs it for its own fighter too, so movement responds at once (world.fire does nothing there).
-enum { FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, JUMP = 16, BLOCK = 32, DODGE = 64, ATTACK = 128, A1 = 256, A2 = 512, A3 = 1024, ULT = 2048 }
+enum { FWD = 1, BACK = 2, LEFT = 4, RIGHT = 8, JUMP = 16, BLOCK = 32, DODGE = 64, ATTACK = 128, A1 = 256, A2 = 512, A3 = 1024, ULT = 2048, TORCH = 4096 }
 const GRAVITY := 22.0
 const DODGE_TIME := 0.28
 const DODGE_SPEED := 14.0
@@ -56,6 +56,7 @@ var fly_t := 0.0
 var hook_t := 0.0
 var toll_t := 0.0
 var dig_t := 0.0
+var torch := false       # lit, on maps that are dark
 var acts := 0            # counts finished actions, so views can animate them
 
 # Host: commands waiting to run. Drawing: last two positions.
@@ -106,6 +107,7 @@ func spawn(p: Vector3, y: float) -> void:
 	root = 0.0; armor_t = 0.0; heal_t = 0.0; last_by = -1
 	fear = 0.0; held = 0.0; held_by = -1; carry = 0.0; giant = 0.0; veil = 0.0; sap_t = 0.0; sap_n = -1; fly_t = 0.0
 	hook_t = 0.0; toll_t = 0.0; dig_t = 0.0; dug = false; thrown = 0.0
+	torch = world != null and Arena.dark(world.map)
 	resize()
 	cds = [0.0, 0.0, 0.0]
 	blocking = false
@@ -151,6 +153,10 @@ func info(a: int) -> Dictionary:
 		7: return def.rush
 	return def.abilities[a - 2]
 
+## The torch gives light: not while hidden or underground.
+func shines() -> bool:
+	return torch and alive and veil <= 0 and dig_t <= 0
+
 func big() -> bool:
 	return float(def.radius) > 0.7
 
@@ -160,6 +166,8 @@ func step(bits: int, y: float, p: float, dt: float) -> void:
 	pressed = bits
 	if not alive:
 		return
+	if bits & TORCH and world and Arena.dark(world.map):
+		torch = not torch
 	dodge_t = maxf(0, dodge_t - dt); dodge_cd = maxf(0, dodge_cd - dt)
 	stun = maxf(0, stun - dt); slow = maxf(0, slow - dt); wait = maxf(0, wait - dt)
 	dash_t = maxf(0, dash_t - dt); storm_t = maxf(0, storm_t - dt)
@@ -383,7 +391,7 @@ func pack() -> PackedFloat32Array:
 	var v := velocity
 	return PackedFloat32Array([slot, float(alive), q.x, q.y, q.z, v.x, v.y, v.z, yaw, pitch, hp, guard, ult, float(grounded), jumps,
 		float(blocking), dodge_t, dodge_cd, stun, slow, cds[0], cds[1], cds[2], act, act_t, wait, combo + combo_t / 10.0, dash_t, storm_t, acts, root, armor_t, heal_t,
-		fear, held, held_by, carry, giant, veil, sap_t, fly_t, hook_t, toll_t, dig_t, 0.0])
+		fear, held, held_by, carry, giant, veil, sap_t, fly_t, hook_t, toll_t, dig_t, float(torch)])
 
 func unpack(a: PackedFloat32Array, o: int, own: bool) -> void:
 	var was := alive
@@ -408,6 +416,7 @@ func unpack(a: PackedFloat32Array, o: int, own: bool) -> void:
 	var solid := dig_t > 0 or held > 0
 	fear = a[o + 33]; held = a[o + 34]; held_by = int(a[o + 35]); carry = a[o + 36]; giant = a[o + 37]; veil = a[o + 38]
 	sap_t = a[o + 39]; fly_t = a[o + 40]; hook_t = a[o + 41]; toll_t = a[o + 42]; dig_t = a[o + 43]
+	torch = a[o + 44] > 0.5
 	if solid != (dig_t > 0 or held > 0):
 		set_solid()
 	if grown != (giant > 0):

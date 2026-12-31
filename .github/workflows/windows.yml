@@ -19,7 +19,7 @@ jobs:
         shell: pwsh
         run: |
           $bad = $false
-          foreach ($m in 1..4) {
+          foreach ($m in 1, 2, 3, 4, 6) {
             $p = Start-Process "play here\TreesAndTrolls.exe" -PassThru -ArgumentList "--headless --log-file $PWD\map$m.log --fixed-fps 60 --quit-after 2500 -- --fresh --practice --map=$m"
             if (-not $p.WaitForExit(120000)) { "map $m did not finish"; $p.Kill(); $bad = $true }
             Get-Content "map$m.log"

@@ -296,7 +296,7 @@ func _physics_process(_d: float) -> void:
 	move_shots()
 
 func run(f: Fighter, bits: int, y: float, p: float) -> void:
-	f.step(bits if phase == FIGHT else 0, y, p, DT)
+	f.step(bits if phase == FIGHT else bits & Fighter.TORCH, y, p, DT)
 
 func host_tick() -> void:
 	tick += 1
@@ -324,7 +324,7 @@ func host_tick() -> void:
 			surroundings(f)
 	run_things()
 	Powers.run_faults(self)
-	if map == 1 and phase == FIGHT: run_timber()
+	if map in [1, 6] and phase == FIGHT: run_timber()
 	rains = rains.filter(func(r): return is_instance_valid(r.f) and not r.f.is_queued_for_deletion())
 	for r in rains.duplicate():
 		r.t -= DT
@@ -354,6 +354,13 @@ func host_tick() -> void:
 # --- hitting things (host only) --------------------------------------------
 func clear(a: Vector3, b: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1)).is_empty()
+
+## In the dark you only see who carries a torch, stands near one, is close to you, or is attacking.
+func seen(by: Fighter, o: Fighter) -> bool:
+	if not Arena.dark(map) or by == null or by.team == o.team: return true
+	var far := by.global_position.distance_to(o.global_position)
+	if far < 4.5 or o.shines() or (o.act != 0 and far < 14): return true
+	return fighters.values().any(func(f): return f.shines() and f.global_position.distance_to(o.global_position) < 7.0)
 
 ## Mushrooms throw anyone who comes down on them. The same on every computer.
 func bouncy(f: Fighter) -> bool:

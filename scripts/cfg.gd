@@ -1,6 +1,6 @@
 extends Node
 ## Fighter data, saved settings and command line options.
-const PROTOCOL := 4
+const PROTOCOL := 5
 const MAX_PLAYERS := 4
 const MODES := ["Free-for-all", "Trees vs Trolls", "Duel"]
 const PATH := "user://settings.cfg"
@@ -20,7 +20,9 @@ var sway := 1.0           # head movement: bob, leaning and landing. 0 is off
 var stick := 1.0
 var rumble := true
 var news := true          # look for a new version when the game starts
-var rich := true          # plants, mist and glow; off for slower computers
+var gfx := 3              # the graphics slider, see gfx.gd
+var fps_show := false
+var fps_max := 120        # 40, 60 or 120
 var pad := false          # the last input came from a controller
 
 func _ready() -> void:
@@ -29,12 +31,13 @@ func _ready() -> void:
 		var s := a.trim_prefix("--")
 		args[s.get_slice("=", 0)] = s.get_slice("=", 1) if "=" in s else "1"
 	var c := ConfigFile.new()
+	if not headless(): gfx = Gfx.guess()
 	if not args.has("fresh") and c.load(PATH) == OK:
 		player_name = clean(str(c.get_value("g", "name", player_name)), 16)
 		fighter = clampi(int(c.get_value("g", "fighter", 0)), 0, fighters.size() - 1)
 		mode = clampi(int(c.get_value("g", "mode", 0)), 0, 2)
 		size = clampi(int(c.get_value("g", "size", 4)), 2, MAX_PLAYERS)
-		map = clampi(int(c.get_value("g", "map", 0)), 0, 4)
+		map = pick(int(c.get_value("g", "map", 0)))
 		sens = clampf(float(c.get_value("g", "sens", 1.0)), 0.1, 4.0)
 		last_ip = str(c.get_value("g", "ip", ""))
 		volume = clampf(float(c.get_value("g", "volume", volume)), 0, 1)
@@ -42,21 +45,30 @@ func _ready() -> void:
 		sway = clampf(float(c.get_value("g", "sway", sway)), 0, 1)
 		stick = clampf(float(c.get_value("g", "stick", stick)), 0.2, 3)
 		rumble = bool(c.get_value("g", "rumble", true))
-		rich = bool(c.get_value("g", "rich", true))
+		gfx = clampi(int(c.get_value("g", "gfx", Gfx.guess())), 0, 4)
+		fps_show = bool(c.get_value("g", "fps", false))
+		fps_max = int(c.get_value("g", "limit", 120))
+		if fps_max not in [40, 60, 120]: fps_max = 120
 		news = bool(c.get_value("g", "news", true))
 	if args.has("name"): player_name = clean(args.name, 16)
 	if args.has("fighter"): fighter = clampi(int(args.fighter), 0, fighters.size() - 1)
 	if args.has("mode"): mode = clampi(int(args.mode), 0, 2)
-	if args.has("map"): map = clampi(int(args.map), 0, 4)
-	if args.has("plain"): rich = false
+	if args.has("map"): map = pick(int(args.map))
+	if args.has("plain"): gfx = 0
+	if args.has("gfx"): gfx = clampi(int(args.gfx), 0, 4)
+	Gfx.pace()
+	Gfx.use.call_deferred(gfx, get_tree())
 	if args.has("size"): size = clampi(int(args.size), 2, MAX_PLAYERS)
+
+func pick(m: int) -> int:
+	return m if m in Arena.PICK else 0
 
 func save() -> void:
 	if args.has("fresh"):
 		return
 	var c := ConfigFile.new()
 	for kv in [["name", player_name], ["fighter", fighter], ["mode", mode], ["size", size], ["map", map], ["sens", sens], ["ip", last_ip],
-			["volume", volume], ["shake", shake], ["sway", sway], ["stick", stick], ["rumble", rumble], ["rich", rich], ["news", news]]:
+			["volume", volume], ["shake", shake], ["sway", sway], ["stick", stick], ["rumble", rumble], ["gfx", gfx], ["fps", fps_show], ["limit", fps_max], ["news", news]]:
 		c.set_value("g", kv[0], kv[1])
 	c.save(PATH)
 

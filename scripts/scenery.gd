@@ -5,7 +5,8 @@ extends RefCounted
 const CELL := 0.5
 const HALF := 30.0
 static var made := {}              # meshes and paints, made once
-static var spots: Array = []       # what is solid: [turn and place, size, round, can plants grow on it]
+const CARDS := ["grass", "fern", "bilberry", "seedling"]      # drawn as painted cards
+static var spots: Array = []       # what is solid: [turn and place, size, round, can plants grow on it, what it is]
 
 static func grain() -> Texture2D:
 	return preload("res://textures/grain.res")
@@ -24,9 +25,9 @@ static func paint(file: String, o := {}) -> ShaderMaterial:
 		made[key] = m
 	return made[key]
 
-## kind: grass, rock, gravel, wood or bark
+## kind: grass, rock, gravel, wood, bark or sawn
 static func land(kind: String, col: Color, o := {}) -> ShaderMaterial:
-	var p := {kind = ["grass", "rock", "gravel", "wood", "bark"].find(kind), base = col}
+	var p := {kind = ["grass", "rock", "gravel", "wood", "bark", "sawn"].find(kind), base = col}
 	p.merge(o)
 	return paint("land", p)
 
@@ -137,26 +138,27 @@ static func begin() -> SurfaceTool:
 	return st
 
 ## The green of a spruce, one unit tall.
-static func needles(i: int) -> ArrayMesh:
-	var key := "needles%d" % i
+static func needles(i: int, fine := true) -> ArrayMesh:
+	var key := "needles%d%s" % [i, "" if fine else "far"]
 	if not made.has(key):
 		var r := RandomNumberGenerator.new()
 		r.seed = i + 3
 		var st := begin()
-		for k in 25:
-			var t := k / 24.0
-			var y := lerpf(0.34, 0.985, pow(t, 0.92))
-			var reach := lerpf(0.225, 0.035, pow(t, 0.85)) * (0.84 if k % 2 else 1.06)
-			var many := int(lerpf(10, 5, t))
+		var rows := 38 if fine else 20
+		for k in rows:
+			var t := k / (rows - 1.0)
+			var y := lerpf(0.31, 0.975, pow(t, 0.92))
+			var reach: float = lerpf(0.225, 0.022, pow(t, 0.8)) * [1.08, 0.8, 0.97, 0.7][k % 4]
+			var many := int(lerpf(10, 4, t)) if fine else int(lerpf(8, 4, t))
 			var turn := r.randf() * TAU
 			for b in many:
 				var a := turn + b * TAU / many + r.randf_range(-0.25, 0.25)
-				var long := reach * r.randf_range(0.78, 1.15)
+				var long := reach * r.randf_range(0.7, 1.18)
 				var green := Color(0.13, 0.27, 0.13).lerp(Color(0.26, 0.4, 0.17), r.randf() * 0.6 + t * 0.3)
-				bough(st, Vector3(0, y + r.randf_range(-0.012, 0.012), 0), Vector3(cos(a), 0, sin(a)), long, 0.42, 0.62, 0.16 + 0.35 * t, green * 0.3, green * 1.05, 0.09, Vector2.ZERO)
+				bough(st, Vector3(0, y + r.randf_range(-0.012, 0.012), 0), Vector3(cos(a), 0, sin(a)), long, 0.36 if fine else 0.46, r.randf_range(0.62, 0.86), 0.16 + 0.42 * t, green * 0.24, green * 1.08, 0.09, Vector2.ZERO, 0.3, 3 if fine else 2)
 		for k in 3:
 			var a := k * TAU / 3
-			bough(st, Vector3(0, 0.95, 0), Vector3(cos(a) * 0.25, 1, sin(a) * 0.25).normalized(), 0.085, 0.35, 0.0, 0.0, Color(0.1, 0.2, 0.1), Color(0.28, 0.42, 0.18), 0.1, Vector2.ZERO, 0.0, 2)
+			bough(st, Vector3(0, 0.95, 0), Vector3(cos(a) * 0.12, 1, sin(a) * 0.12).normalized(), 0.075, 0.13, 0.0, 0.0, Color(0.1, 0.2, 0.1), Color(0.28, 0.42, 0.18), 0.1, Vector2.ZERO, 0.0, 2)
 		made[key] = st.commit()
 	return made[key]
 
@@ -209,18 +211,23 @@ static func trunk(i: int) -> ArrayMesh:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_smooth_group(0)
-		var ys := [-0.02, 0.0, 0.018, 0.045, 0.1, 0.4, 0.75, 1.0]
-		var rs := [2.0, 1.75, 1.25, 1.05, 1.0, 0.78, 0.45, 0.06]
+		var ys := [-0.02, 0.0, 0.008, 0.018, 0.03, 0.045, 0.07, 0.1, 0.14, 0.19, 0.25, 0.32, 0.4, 0.55, 0.75, 1.0]
+		var rs := [2.0, 1.75, 1.45, 1.25, 1.12, 1.05, 1.02, 1.0, 0.97, 0.93, 0.89, 0.84, 0.78, 0.64, 0.45, 0.06]
+		var n := FastNoiseLite.new()
+		n.seed = i
+		n.frequency = 0.9
+		var many := 40
 		for k in ys.size():
-			for s in 25:
-				var a := s % 24 * TAU / 24
-				var foot := maxf(0, rs[k] - 1.0) * (0.55 + 0.75 * sin(a * (3 + i % 2) + i))
+			for s in many + 1:
+				var a := s % many * TAU / many
+				var foot := maxf(0, rs[k] - 1.0) * (0.55 + 0.75 * sin(a * (3 + i % 2) + i) + 0.35 * sin(a * 7 + i * 2))
 				var w: float = minf(1.0, rs[k]) + foot
+				w *= 1.0 + 0.09 * n.get_noise_3d(cos(a) * 2.6, ys[k] * 9, sin(a) * 2.6) - 0.05 * absf(n.get_noise_3d(cos(a) * 9, ys[k] * 14, sin(a) * 9)) * float(s % 2)
 				st.add_vertex(Vector3(cos(a) * w, ys[k], sin(a) * w))
 		for k in ys.size() - 1:
-			for s in 24:
-				var q := k * 25 + s
-				for v in [q, q + 1, q + 25, q + 1, q + 26, q + 25]: st.add_index(v)
+			for s in many:
+				var q := k * (many + 1) + s
+				for v in [q, q + 1, q + many + 1, q + 1, q + many + 2, q + many + 1]: st.add_index(v)
 		st.generate_normals()
 		made[key] = st.commit()
 	return made[key]
@@ -233,7 +240,11 @@ static func tree(to: Node3D, at: Vector3, r: float, h: float, birch := false, sh
 	to.add_child(t)
 	var bark := land("bark", Color(0.72, 0.7, 0.64) if birch else Color(0.27, 0.19, 0.13), {top = Color(0.14, 0.13, 0.11) if birch else Color(0.2, 0.28, 0.11), moss = 0.1 if birch else 0.55})
 	put(t, trunk(i), bark, Vector3.ZERO, shadow).scale = Vector3(r * (0.55 if birch else 1.0), h * 0.95, r * (0.55 if birch else 1.0))
-	put(t, crown(i) if birch else needles(i), paint("foliage"), Vector3.ZERO, shadow and birch).scale = Vector3.ONE * h
+	var green := put(t, crown(i) if birch else needles(i, shadow), paint("foliage"), Vector3.ZERO, shadow and birch)
+	green.scale = Vector3.ONE * h
+	if shadow and not birch:
+		green.set_meta("kind", i)
+		Gfx.mark(green, "tree")
 	if shadow and not birch:
 		var dark := put(t, shadow_of(i), paint("leafy"))
 		dark.scale = Vector3.ONE * h
@@ -292,12 +303,23 @@ static func plant(what: String) -> ArrayMesh:
 				leaf(st, [p + side, mid + side * 0.8, mid - side * 0.8], [d, l * 0.75, l * 0.75], [0, 0.03, 0.03], n)
 				leaf(st, [mid - side * 0.8, mid + side * 0.8, tip], [l * 0.75, l * 0.75, l], [0.03, 0.03, 0.07], n)
 				if k < 3:       # bulrushes
-					for q in 5:
-						var e := Vector3(cos(q * TAU / 5), 0, sin(q * TAU / 5)) * 0.035
-						var g := Vector3(cos((q + 1) * TAU / 5), 0, sin((q + 1) * TAU / 5)) * 0.035
-						var brown := Color(0.24, 0.13, 0.06)
-						leaf(st, [tip + e, tip + g, tip + g + Vector3.UP * 0.28], [brown, brown, brown * 1.3], [0.07, 0.07, 0.07], e.normalized())
-						leaf(st, [tip + e, tip + g + Vector3.UP * 0.28, tip + e + Vector3.UP * 0.28], [brown, brown * 1.3, brown * 1.3], [0.07, 0.07, 0.07], e.normalized())
+					for q in 3:
+						var o := Vector3(cos(q * TAU / 3), 0, sin(q * TAU / 3)) * 0.007
+						leaf(st, [p + o, p + Vector3(-o.z, 0, o.x), tip + o * 0.7], [l * 0.5, l * 0.5, l * 0.8], [0, 0, 0.07], o.normalized())
+						leaf(st, [p + o, tip + o * 0.7, tip - o * 0.7], [l * 0.5, l * 0.8, l * 0.8], [0, 0.07, 0.07], o.normalized())
+					var fat := [0.004, 0.017, 0.021, 0.021, 0.016, 0.004, 0.002]
+					var up := [0.0, 0.012, 0.03, 0.16, 0.185, 0.195, 0.29]
+					for q in 8:
+						for m in 6:
+							var brown := Color(0.24, 0.13, 0.06) * (0.8 + 0.4 * float(q % 2)) if m < 5 else Color(0.4, 0.36, 0.2)
+							var e := Vector3(cos(q * TAU / 8), 0, sin(q * TAU / 8))
+							var g := Vector3(cos((q + 1) * TAU / 8), 0, sin((q + 1) * TAU / 8))
+							var a0: Vector3 = tip + e * fat[m] + Vector3.UP * up[m]
+							var b0: Vector3 = tip + g * fat[m] + Vector3.UP * up[m]
+							var a1: Vector3 = tip + e * fat[m + 1] + Vector3.UP * up[m + 1]
+							var b1: Vector3 = tip + g * fat[m + 1] + Vector3.UP * up[m + 1]
+							leaf(st, [a0, b0, b1], [brown, brown, brown], [0.07, 0.07, 0.07], e)
+							leaf(st, [a0, b1, a1], [brown, brown, brown], [0.07, 0.07, 0.07], e)
 		"grass":
 			for k in 3:
 				var a := k * TAU / 6 + 0.2
@@ -374,6 +396,35 @@ static func plant(what: String) -> ArrayMesh:
 					var o := Vector3(cos(a), 0.35, sin(a)) * 0.048
 					var side := Vector3(-sin(a), 0, cos(a)) * 0.022
 					leaf(st, [tip, tip + o + side, tip + o - side], [Color(0.95, 0.75, 0.2), Color(0.93, 0.93, 0.95), Color(0.93, 0.93, 0.95)], [0.03, 0.03, 0.03], Vector3.UP)
+		"moss":            # soft cushions
+			for k in 4:
+				var p := Vector3(r.randf_range(-0.16, 0.16), 0, r.randf_range(-0.16, 0.16))
+				var w := r.randf_range(0.06, 0.13)
+				for q in 70:
+					var d := Vector3(r.randfn(), absf(r.randfn()) * 0.8 + 0.1, r.randfn()).normalized()
+					var at := p + d * w * Vector3(1, 0.65, 1)
+					var side := d.cross(Vector3(r.randf(), 1, r.randf())).normalized() * 0.011
+					var c := Color(0.15, 0.24, 0.05).lerp(Color(0.42, 0.52, 0.14), r.randf() * 0.6 + d.y * 0.4)
+					leaf(st, [at - side, at + side, at + d * 0.045], [c * 0.5, c * 0.5, c], [0, 0, 0.004], d)
+		"sorrel":          # three round leaves on a thin stem
+			for k in 9:
+				var p := Vector3(r.randf_range(-0.2, 0.2), 0, r.randf_range(-0.2, 0.2))
+				var top := p + Vector3(r.randf_range(-0.03, 0.03), r.randf_range(0.06, 0.13), 0)
+				var c := Color(0.2, 0.36, 0.1).lerp(Color(0.36, 0.52, 0.18), r.randf())
+				leaf(st, [p - Vector3(0.003, 0, 0), p + Vector3(0.003, 0, 0), top], [c * 0.5, c * 0.5, c * 0.7], [0, 0, 0.01], Vector3.UP)
+				var turn := r.randf() * TAU
+				for q in 3:
+					var a := turn + q * TAU / 3
+					var o := Vector3(cos(a), -0.12, sin(a)) * 0.042
+					var side := Vector3(-sin(a), 0, cos(a)) * 0.027
+					leaf(st, [top, top + o + side, top + o * 0.75], [c * 0.75, c, c * 0.8], [0.01, 0.01, 0.01], Vector3(0.1, 1, 0).normalized())
+					leaf(st, [top, top + o * 0.75, top + o - side], [c * 0.75, c * 0.8, c], [0.01, 0.01, 0.01], Vector3(-0.1, 1, 0).normalized())
+		"seedling":        # a spruce as high as a knee
+			for k in 9:
+				var t := k / 8.0
+				for b in 5:
+					var a := k * 1.3 + b * TAU / 5
+					bough(st, Vector3(0, 0.05 + 0.42 * t, 0), Vector3(cos(a), 0, sin(a)), lerpf(0.26, 0.05, t), 0.4, 0.4, 0.3 + 0.4 * t, Color(0.07, 0.13, 0.05), Color(0.27, 0.42, 0.17), 0.02, Vector2.ZERO, 0.2, 2)
 		"mushroom":
 			for k in 3:
 				var p := Vector3(r.randf_range(-0.12, 0.12), 0, r.randf_range(-0.12, 0.12))
@@ -445,7 +496,7 @@ static func scatter(g: Node3D, wants: Array, seed_: int, reach := 27.0) -> void:
 	for want in wants:
 		patch.seed = str(want[0]).hash() % 1000
 		var parts := {}
-		for i in int(want[1] * (1.0 if Cfg.rich else 0.3)):
+		for i in int(want[1] * 1.25):
 			var p := Vector3(r.randf_range(-reach, reach), 0, r.randf_range(-reach, reach))
 			if patch.get_noise_2d(p.x, p.z) < want[2] * 0.4 - 0.2 + r.randf_range(-0.12, 0.12): continue
 			var y := free[int((p.z + HALF) / CELL) * n + int((p.x + HALF) / CELL)]
@@ -455,8 +506,41 @@ static func scatter(g: Node3D, wants: Array, seed_: int, reach := 27.0) -> void:
 			if not parts.has(part): parts[part] = []
 			parts[part].append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(want[3], want[4])), p))
 		for part in parts:
-			if str(want[0]) == "pebble": crowd(g, stone(Vector3(0.24, 0.15, 0.18), true, 3, 0.12, 5, 2.3), parts[part], land("rock", Color(0.42, 0.42, 0.41), {moss = 0.0}))
-			else: crowd(g, plant(want[0]), parts[part], paint("foliage") if want[0] in ["grass", "fern", "bilberry"] else null)
+			grow(g, str(want[0]), parts[part])
+
+## Growth at the foot of trees, rocks and logs, and in the cracks on top of the rocks. wants: [what, how close together]
+static func skirt(g: Node3D, wants: Array, on_top: Array, seed_: int) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_
+	var found := {}
+	var put_ := func(what: String, p: Vector3, size: float):
+		if not found.has(what): found[what] = []
+		found[what].append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * size), p))
+	for s in spots:
+		if s.size() < 5: continue
+		var t: Transform3D = s[0]
+		var half: Vector3 = s[1] / 2
+		var tree_: bool = s[4] == "tree"
+		var low: float = t.origin.y - (0.0 if tree_ else half.y) - 0.02
+		var round_ := TAU * maxf(half.x, half.z)
+		for want in wants:
+			for i in int(round_ * want[1] * (2.2 if tree_ else 1.0)):
+				var a := r.randf() * TAU
+				var out := Vector3(cos(a), 0, sin(a))
+				var edge := half.x if s[2] else minf(half.x / maxf(0.001, absf(out.x)), half.z / maxf(0.001, absf(out.z)))
+				var p: Vector3 = t * (out * (edge + r.randf_range(0.1, 0.45) + (0.25 if tree_ else 0.0)))
+				put_.call(want[0], Vector3(p.x, low, p.z), r.randf_range(0.55, 1.05))
+		if s[4] == "rock":
+			for want in on_top:
+				for i in int(half.x * half.z * 4 * want[1]):
+					var p: Vector3 = t * Vector3(r.randf_range(-0.8, 0.8) * half.x, half.y - 0.03, r.randf_range(-0.8, 0.8) * half.z)
+					put_.call(want[0], p, r.randf_range(0.4, 0.8))
+	for what in found: grow(g, what, found[what])
+
+static func grow(g: Node3D, what: String, where: Array) -> void:
+	if what == "pebble": crowd(g, stone(Vector3(0.24, 0.15, 0.18), true, 3, 0.12, 5, 2.3), where, land("rock", Color(0.42, 0.42, 0.41), {moss = 0.0}))
+	elif what == "cobble": crowd(g, stone(Vector3(0.62, 0.36, 0.5), true, 8, 0.14, 9, 2.4), where, land("rock", Color(0.4, 0.41, 0.4), {top = Color(0.22, 0.32, 0.1), moss = 0.55}))
+	else: crowd(g, plant(what), where, paint("foliage") if what in CARDS else null)
 
 static func crowd(g: Node3D, mesh: Mesh, where: Array, mat: Material = null) -> void:
 	var mm := MultiMesh.new()
@@ -467,10 +551,11 @@ static func crowd(g: Node3D, mesh: Mesh, where: Array, mat: Material = null) -> 
 	var m := MultiMeshInstance3D.new()
 	m.multimesh = mm
 	m.material_override = mat if mat else paint("leafy")
-	m.visibility_range_end = 60.0 if mat else 34.0      # small things are not seen from afar
+	m.set_meta("far", 60.0 if mat else 26.0)      # small things are not seen from afar
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.layers = 2                          # blood and sap stay on the ground
 	g.add_child(m)
+	Gfx.mark(m, "plants")
 
 # --- water, air and light -------------------------------------------------------
 static func water(g: Node3D, at: Vector3, size: Vector2, o: Dictionary) -> void:
@@ -509,12 +594,13 @@ static func mist(g: Node3D, at: Vector3, size: Vector2, col: Color, speed := 0.0
 
 ## Sunlight between the trees, leaning the way the sun shines.
 static func shafts(g: Node3D, where: Array, way: Vector3, col: Color) -> void:
-	if not Cfg.rich: return
 	for p in where:
 		var n := Node3D.new()
 		n.position = p
 		n.basis = Basis(Quaternion(Vector3.UP, way))
+		n.set_meta("beams", true)
 		g.add_child(n)
+		Gfx.mark(n, "shaft")
 		for k in 2:
 			var q := QuadMesh.new()
 			q.size = Vector2(3.4, 17)
@@ -523,7 +609,7 @@ static func shafts(g: Node3D, where: Array, way: Vector3, col: Color) -> void:
 ## Small things in the air: spores, snow, needles, spray.
 static func motes(g: Node3D, what: String, n: int, at: Vector3, box: Vector3, size: float, col: Color, way: Vector3, time: float, bright := false, fan := 25.0) -> void:
 	var p := CPUParticles3D.new()
-	p.amount = n if Cfg.rich else maxi(1, n / 3)
+	p.set_meta("many", n)
 	p.position = at
 	p.lifetime = time
 	p.preprocess = time
@@ -552,6 +638,7 @@ static func motes(g: Node3D, what: String, n: int, at: Vector3, box: Vector3, si
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.layers = 2
 	g.add_child(p)
+	Gfx.mark(p, "air")
 
 static func birds(g: Node3D, at: Vector3, n: int, ring: float) -> void:
 	var st := begin()

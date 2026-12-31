@@ -2,7 +2,7 @@ class_name Stage
 extends Node3D
 ## What is behind the main menu: a map, with the chosen fighter standing in it.
 ## Where the fighter stands on each map, and which way the camera looks.
-const PLACE := {1: [Vector3(0, 0, 15.4), 0.0], 2: [Vector3(9.5, 0, 8.0), 0.5], 3: [Vector3(-3, 0, 11.0), 0.95], 4: [Vector3(0, 0, 14.0), 0.0]}
+const PLACE := {1: [Vector3(0, 0, 15.4), 0.0], 2: [Vector3(9.5, 0, 8.0), 0.5], 3: [Vector3(-3, 0, 11.0), 0.95], 4: [Vector3(0, 0, 14.0), 0.0], 6: [Vector3(0, 0, 15.4), 0.0]}
 var cam := Camera3D.new()
 var arena := {}
 var map := -1
@@ -49,6 +49,7 @@ func place() -> void:
 	if f == null: return
 	f.global_position = PLACE[map][0]
 	f.yaw = yaw + PI + 0.12
+	f.torch = Arena.dark(map)
 
 func _process(dt: float) -> void:
 	time += dt

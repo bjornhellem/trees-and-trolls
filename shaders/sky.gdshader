@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never, shadows_disabled;
 // The painted backdrop: sky, clouds and far hills in layers of mist. Always as far away as can be.
+global uniform int detail;
 uniform vec3 low : source_color = vec3(0.6);      // the same colour as the fog
 uniform vec3 high : source_color = vec3(0.3, 0.45, 0.6);
 uniform vec3 sun : source_color = vec3(1.0, 0.9, 0.7);
@@ -10,6 +11,7 @@ uniform float tall = 0.2;
 uniform float snow = 0.0;
 uniform float woods = 0.0;
 uniform float clouds = 0.6;
+uniform float night = 0.0;     // stars and a moon, and dark clouds
 varying vec3 dir;
 #include "noise.gdshaderinc"
 float cloud(vec3 q, int many) {
@@ -34,13 +36,19 @@ void fragment() {
 	vec3 c = mix(low, high, smoothstep(0.02, 0.75, d.y));
 	float s = max(0.0, dot(d, normalize(way)));
 	c += sun * (pow(s, 6.0) * 0.22 + pow(s, 90.0) * 0.45);
+	if (night > 0.0 && d.y > 0.0) {
+		vec3 cell = floor(d * 90.0);
+		float star = step(0.985, hash(cell)) * smoothstep(0.45, 0.05, length(fract(d * 90.0) - 0.5));
+		c += night * star * (0.35 + 0.65 * hash(cell + 7.0)) * smoothstep(0.05, 0.4, d.y) * vec3(0.7, 0.8, 1.0);
+		c += night * vec3(0.75, 0.82, 0.9) * smoothstep(0.9993, 0.9996, s) * (0.7 + 0.3 * noise(d * 60.0));
+	}
 	if (d.y > 0.01) {
 		vec3 q = vec3(d.xz / (d.y + 0.22) * 1.5 + TIME * 0.006, 3.0);
-		float n = cloud(q, 5);
+		float n = cloud(q, detail == 0 ? 3 : 5);
 		float body = smoothstep(0.5, 0.63, n);
 		vec3 to = normalize(way); 
 		float lit = clamp(0.5 + (cloud(q, 3) - cloud(q + vec3(to.xz * 0.16, 0.0), 3)) * 5.0, 0.0, 1.0);
-		c = mix(c, mix(mix(low, high, 0.35) * 0.95, vec3(1.0, 0.98, 0.94) + sun * 0.08, lit * 0.75 + 0.25 * smoothstep(0.75, 0.52, n)), body * clouds * smoothstep(0.02, 0.22, d.y));
+		c = mix(c, mix(mix(low, high, 0.35) * 0.95, mix(vec3(1.0, 0.98, 0.94), vec3(0.035, 0.045, 0.065), night) + sun * 0.08, lit * 0.75 + 0.25 * smoothstep(0.75, 0.52, n)), body * clouds * smoothstep(0.02, 0.22, d.y));
 	}
 	for (int i = 0; i < 3; i++) {
 		float k = float(i);

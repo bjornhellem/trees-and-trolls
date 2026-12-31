@@ -39,6 +39,7 @@ var wet_was := false
 var height := 0.0
 var beep := 9
 var watch: Fighter = null
+var torch: Torch = null    # in our own left hand
 
 func _init(world: World) -> void:
 	w = world
@@ -110,6 +111,7 @@ func _process(dt: float) -> void:
 			b.happened.connect(from_body.bind(f.slot))
 			bodies[f.slot] = b
 		bodies[f.slot].own = f == me
+		bodies[f.slot].known = w.seen(me, f)
 		bodies[f.slot].update(dt, f.prev_pos.lerp(f.global_position, k), FRIEND if me and f.team == me.team else FOE)
 	for id in rocks:
 		if w.shots.has(id):
@@ -154,6 +156,7 @@ func move_hands(dt: float, f: Fighter) -> void:
 		for c in hands.get_children():
 			c.free()
 		rock = null
+		torch = null
 		for s in [-1, 1]:
 			var a := Node3D.new()
 			hands.add_child(a)
@@ -162,8 +165,13 @@ func move_hands(dt: float, f: Fighter) -> void:
 			m.material_override = Body.skin(f.def.id, true)
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			m.scale.x = s
-			m.layers = 2
+			m.layers = Torch.HANDS
 			a.add_child(m)
+	if torch == null and Arena.dark(w.map):
+		torch = Torch.new(f.def.side == "tree", false)
+		torch.scale = Vector3.ONE * 0.62
+		hands.get_child(0).add_child(torch)
+	if torch: torch.burn(dt, f.shines())
 	# what an ability throws or plants is seen in our hands first
 	var item := ""
 	if f.act > 1:
@@ -196,6 +204,7 @@ func move_hands(dt: float, f: Fighter) -> void:
 		if f.act != 0:
 			var p := pose(f, f.act, f.combo, s, false)
 			goal = p[0]; turn = p[1]
+		if s < 0 and torch and torch.visible and f.act == 0 and swing <= 0.12: goal = Vector3(-0.44, -0.24, -0.68)
 		if f.blocking: goal = Vector3(0.14 * s, -0.13, -0.5); turn = Vector3(0.9, 0.35 * s, 0)
 		if f.storm_t > 0: goal = Vector3(0.22 * s, -0.2 + randf() * 0.04, -0.75 - randf() * 0.06); turn = Vector3.ZERO
 		if f.carry > 0: goal = Vector3(0.24 * s, 0.24, -0.5); turn = Vector3(1.1, 0, 0)
@@ -300,7 +309,7 @@ func on_target() -> bool:
 	if w.me == null or not w.me.alive:
 		return false
 	for f in w.fighters.values():
-		if w.hostile(w.me, f):
+		if w.hostile(w.me, f) and w.seen(w.me, f):
 			var to: Vector3 = f.middle() - cam.global_position
 			var size := (float(f.def.radius) + 0.4) / maxf(1, to.length())
 			if to.length() < 35 and (-cam.global_basis.z).angle_to(to) < size:
@@ -590,11 +599,14 @@ func show_thing(a: Array) -> void:
 			if f:
 				var twin := Fighter.new()        # never enters the world, only lends its looks
 				twin.setup(f.kind)
+				twin.torch = f.torch
 				var b := Body.new()
 				root.add_child(b)
 				b.build(twin)
 				b.tag.text = "%s\n%d" % [f.pname, ceili(f.hp)]
 				b.tag.modulate = FRIEND if ours else FOE
+				b.tag.visible = not Arena.dark(w.map) or f.torch
+				if f.torch: b.light_up(true)
 				root.tree_exited.connect(twin.free)
 		"wall":
 			var m := Fx.prop("rootwall", root, Vector3.DOWN * 3.2)
@@ -634,6 +646,7 @@ func fell(at: Vector3, y: float) -> void:
 	root.rotation.y = y
 	var m := Body.part(root, Body.box(Vector3(2.4, 0.05, 16)), Vector3.UP * 0.06, Color(1, 0.3, 0.1, 0.35))
 	(m.material_override as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	(m.material_override as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	Sfx.play("timber", at, 5)
 	var hinge := Node3D.new()
 	hinge.position = Vector3(0, 0.5, 8)
@@ -787,7 +800,7 @@ func on_event(type: String, a: Array) -> void:
 			if a[0] == World.ROUND_END: Sfx.play("round", null, -4)
 			if a[0] == World.MATCH_END: Sfx.play("match", null, -3)
 		"spawn":
-			if w.map in [1, 2, 3, 4]: hud.hint = 5.0
+			if w.map in [1, 2, 3, 4, 6]: hud.hint = 5.0
 			for b in bodies.values():
 				b.lag = Vector3.ZERO
 				b.hold = 0.0
@@ -928,6 +941,7 @@ func on_event(type: String, a: Array) -> void:
 				if bodies.has(a[0]): bodies[a[0]].hold = 0.0
 				if v == w.me: hud.note(a[0], Arena.HINTS[w.map])
 		"map":
+			hands_kind = -1
 			for m in marks.values(): m.queue_free()
 			for d in fx.stains: d.queue_free()
 			fx.stains.clear()

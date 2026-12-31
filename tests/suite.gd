@@ -435,12 +435,17 @@ func maps() -> void:
 	w.set_phase(World.FIGHT, 120, "")
 	a.hp = 100.0
 	match m:
-		1:
+		1, 6:
 			w.emit("timber", [a.global_position, 0.0])
 			await ticks(100)
 			var before := a.hp
 			await ticks(30)
 			ok("a falling tree warns first, then hits", before == 100 and is_equal_approx(a.hp, 70))
+			if m == 6: await night()
+			else:
+				a.brain.bits = Fighter.TORCH
+				await ticks(1)
+				ok("no torches by day, and everybody is seen", not a.torch and w.seen(a, b))
 		2:
 			spot(a, Vector3(30, 0, 0))
 			w.hurt(a, b, 1, Vector3.ZERO, {})
@@ -481,6 +486,43 @@ func maps() -> void:
 	ok("%s: bots do not keep falling (%d in 5 rounds)" % [n, seen.back], seen.back <= 15)
 
 ## Bot duels between every pair of fighters, shared between four processes. tests/table.py adds them up.
+func night() -> void:
+	for f in w.fighters.values(): w.hurt(f, null, 0, Vector3.ZERO, {}); f.act = 0; f.brain.bits = 0
+	w.mode = 0
+	for f in w.fighters.values(): f.team = f.slot
+	if w.fighters.size() < 3:
+		var c := w.add_fighter(2, "C", 0)
+		c.setup(0)
+		c.brain = Puppet.new()
+		c.spawn(Vector3(-20, 0.05, -20), 0)
+		c.team = 2
+	var rest: Array = w.fighters.values().slice(2)
+	for i in rest.size(): spot(rest[i], Vector3(-20, 0.05, -20 + i * 3)); rest[i].torch = false
+	spot(a, Vector3(20, 0.05, 6)); spot(b, Vector3(20, 0.05, -6))
+	a.torch = false; b.torch = true
+	ok("a lit torch is seen from afar", w.seen(a, b))
+	b.brain.bits = Fighter.TORCH
+	await ticks(1)
+	b.brain.bits = 0
+	await ticks(2)
+	ok("the torch key puts it out", not b.torch)
+	ok("without a torch you are hidden at 12 metres", not w.seen(a, b))
+	var copy := Fighter.new()
+	b.torch = true
+	w.add_child(copy)
+	copy.world = w
+	copy.setup(b.kind)
+	copy.unpack(b.pack(), 0, false)
+	ok("the torch is sent to the other players", copy.torch)
+	copy.free()
+	b.torch = false
+	spot(rest[0], Vector3(20, 0.05, -10))
+	rest[0].torch = true
+	ok("somebody else's torch gives you away", w.seen(a, b))
+	rest[0].torch = false
+	spot(b, Vector3(20, 0.05, 3))
+	ok("close by you are seen anyway", w.seen(a, b))
+
 func balance() -> void:
 	var pair := -1
 	for x in Cfg.fighters.size():

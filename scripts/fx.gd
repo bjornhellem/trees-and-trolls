@@ -111,6 +111,14 @@ static func tex(what: String) -> Texture2D:
 	return made[what]
 
 ## Paint for a flat picture that always faces the camera.
+static var shade := Color.WHITE
+
+## Dust, leaves and other things that do not shine are dark at night.
+static func night(on: bool) -> void:
+	shade = Color(0.16, 0.18, 0.24) if on else Color.WHITE
+	for k in made:
+		if str(k).begins_with("card ") and str(k).ends_with("false"): made[k].albedo_color = shade
+
 static func card(what: String, bright := false) -> StandardMaterial3D:
 	var key := "card " + what + str(bright)
 	if not made.has(key):
@@ -130,6 +138,7 @@ static func card(what: String, bright := false) -> StandardMaterial3D:
 				m.proximity_fade_enabled = true
 				m.proximity_fade_distance = 0.5
 		if bright: m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		else: m.albedo_color = shade
 		made[key] = m
 	return made[key]
 

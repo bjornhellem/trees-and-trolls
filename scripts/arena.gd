@@ -2,8 +2,9 @@ class_name Arena
 extends RefCounted
 ## The maps: what is solid, and where. scenery.gd decides how it looks. Each nature map has one hazard:
 ## falling trees, a cliff, a river that sweeps you over the falls, or ice-cold water.
-const MAPS := ["Random", "Deep forest", "Mountain ridge", "Waterfall", "Misty lake"]
-const HINTS := ["", "Watch out for falling trees", "Do not fall off the edge", "The river pulls you over the falls", "The water is freezing"]
+const MAPS := ["Random", "Deep forest", "Mountain ridge", "Waterfall", "Misty lake", "Training ground", "Night forest"]
+const PICK := [0, 1, 6, 2, 3, 4]       # the order in the menu. Random never picks the night
+const HINTS := ["", "Watch out for falling trees", "Do not fall off the edge", "The river pulls you over the falls", "The water is freezing", "", "Put out your torch to hide in the dark"]
 const BARK := Color(0.3, 0.23, 0.17)
 const ROCK := Color(0.45, 0.46, 0.46)
 const GRASS := Color(0.17, 0.27, 0.1)
@@ -17,15 +18,20 @@ static func build(w: Node3D, map: int) -> Dictionary:
 	w.add_child(g)
 	Scenery.spots.clear()
 	var a := {root=g, spawns=ring(21), side=20.0, low=-15.0, fall=9999.0, pit=false}
+	Fx.night(dark(map))
 	match map:
 		0: grey(g); light(g, Color(0.62, 0.7, 0.74), 0.0)
-		1: forest(g, a)
+		1, 6: forest(g, a)
 		2: ridge(g, a)
 		3: waterfall(g, a)
 		4: lake(g, a)
 		5: practice(g)
 	if shown and map > 0: decorate(g, map)
 	return a
+
+## Maps where you need a torch to see, and can hide without one.
+static func dark(map: int) -> bool:
+	return map == 6
 
 static func ring(r: float, turn := 0.0) -> Array:
 	return range(4).map(func(i): return Vector3(0, 0.1, r).rotated(Vector3.UP, turn + i * TAU / 4))
@@ -238,8 +244,8 @@ static func ramp(g: Node3D, low: Vector3, high: Vector3, width: float, col: Colo
 
 static func rock(g: Node3D, at: Vector3, size: Vector3, turn: float, high := false) -> void:
 	var b := solid(g, at, size, Basis(Vector3.UP, turn))
-	Scenery.spots.append([b.transform, size, false, false])
-	if shown: Scenery.put(b, Scenery.stone(size, false, int(at.x * 7 + at.z * 3), 0.05), look("crag", ROCK) if high else rocky())
+	Scenery.spots.append([b.transform, size, false, false, "rock"])
+	if shown: Scenery.put(b, Scenery.stone(size, false, int(at.x * 7 + at.z * 3), 0.05, 26), look("crag", ROCK) if high else rocky())
 
 static func log_(g: Node3D, at: Vector3, turn: float, length: float, r: float) -> void:
 	var s := CylinderShape3D.new()
@@ -247,11 +253,15 @@ static func log_(g: Node3D, at: Vector3, turn: float, length: float, r: float) -
 	s.height = length
 	var t := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, PI / 2)
 	var b := shape(g, at, s, t)
-	Scenery.spots.append([Transform3D(Basis(Vector3.UP, turn), at), Vector3(r * 2, r * 2, length), false, false])
+	Scenery.spots.append([Transform3D(Basis(Vector3.UP, turn), at), Vector3(r * 2, r * 2, length), false, false, "log"])
 	if not shown: return
-	Scenery.put(b, Body.rod(r * 0.97, r, length), Scenery.land("bark", Color(0.3, 0.21, 0.14), {top = Color(0.19, 0.27, 0.09), moss = 0.7}))
+	var round_ := func(top: float, foot: float, h: float) -> CylinderMesh:
+		var c := Body.rod(top, foot, h)
+		c.radial_segments = 32
+		return c
+	Scenery.put(b, round_.call(r * 0.97, r, length), Scenery.land("bark", Color(0.3, 0.21, 0.14), {top = Color(0.19, 0.27, 0.09), moss = 0.7}))
 	for e in [-1, 1]:      # pale rings where it was sawn or snapped
-		for k in 3: Scenery.put(b, Body.rod(r * (0.86 - k * 0.28), r * (0.86 - k * 0.28), 0.02), Scenery.land("gravel", Color(0.55, 0.4, 0.24) if k % 2 == 0 else Color(0.38, 0.26, 0.15), {moss = 0.0}), Vector3.UP * e * (length / 2 + 0.005 + k * 0.004), false)
+		Scenery.put(b, round_.call(r * 0.93, r * 0.93, 0.02), Scenery.land("sawn", Color(0.56, 0.4, 0.23), {moss = 0.0}), Vector3.UP * e * (length / 2 + 0.005), false)
 	for k in 3:            # broken branches
 		var q := Scenery.put(b, Body.rod(0.03, 0.09, 0.5), Scenery.land("bark", Color(0.3, 0.21, 0.14), {moss = 0.2}), Vector3(cos(k * 2.0 - 2.5) * r, (k - 1) * length * 0.27, sin(k * 2.0 - 2.5) * r))
 		q.basis = Basis(Quaternion(Vector3.UP, Vector3(cos(k * 2.0 - 2.5), 0.4, sin(k * 2.0 - 2.5)).normalized()))
@@ -262,7 +272,7 @@ static func spruce(g: Node3D, at: Vector3, r: float, h: float, real: bool, birch
 		s.radius = r
 		s.height = h
 		shape(g, at + Vector3.UP * h / 2, s)
-		Scenery.spots.append([Transform3D(Basis.IDENTITY, at), Vector3(r * 2, 1, r * 2), true, false])
+		Scenery.spots.append([Transform3D(Basis.IDENTITY, at), Vector3(r * 2, 1, r * 2), true, false, "tree"])
 	if shown: Scenery.tree(g, at, r, h, birch, real or at.length() < 45 and h >= 14 and not birch)      # far ones need no shadow
 
 ## A ring of trunks with no way through, for Old Spruce.
@@ -281,64 +291,86 @@ static func fence(g: Node3D, x: float, z: float) -> void:
 		solid(g, Vector3((x + 1) * s, 8, 0), Vector3(2, 40, z * 2 + 4))
 		solid(g, Vector3(0, 8, (z + 1) * s), Vector3(x * 2 + 4, 40, 2))
 
-static func light(g: Node3D, sky: Color, fog: float, sun_way := Vector3(-50, 35, 0), sun_col := Color(1, 0.96, 0.88), power := 1.1, shade := Color(0.7, 0.78, 0.85)) -> Vector3:
+static func light(g: Node3D, sky: Color, fog: float, sun_way := Vector3(-50, 35, 0), sun_col := Color(1, 0.96, 0.88), power := 1.1, shade := Color(0.7, 0.78, 0.85), dim := 0.55, beams := false) -> Vector3:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = sun_way
 	sun.light_energy = power
 	sun.light_color = sun_col
 	sun.shadow_enabled = shown
-	sun.directional_shadow_max_distance = 55
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 0.45
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if Cfg.rich else RenderingServer.SHADOW_QUALITY_HARD)
-	g.get_viewport().scaling_3d_scale = 1.0 if Cfg.rich else 0.75
-	sun.directional_shadow_split_1 = 0.22
 	if not shown:
 		sun.free()
 		return Vector3.UP
 	g.add_child(sun)
+	if dim < 0.1: sun.set_meta("night", true)
+	Gfx.mark(sun, "sun")
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = shade
-	e.ambient_light_energy = 0.55
+	e.ambient_light_energy = dim
 	if fog > 0:
 		e.fog_enabled = true
 		e.fog_light_color = sky
 		e.fog_density = fog
 		e.fog_sky_affect = 0.0
-	if Cfg.rich:
-		e.glow_enabled = true
-		e.glow_intensity = 0.35
-		e.glow_bloom = 0.04
-		e.glow_hdr_threshold = 1.0
-		e.ssao_enabled = true           # soft shade where things meet
-		e.ssao_radius = 0.9
-		e.ssao_intensity = 1.8
-		e.ssao_light_affect = 0.25
+	if dim > 0.1:                        # at night this would swallow the little light there is
+		e.tonemap_mode = Environment.TONE_MAPPER_FILMIC      # softer highlights, deeper shade
+		e.tonemap_white = 1.9
+		e.tonemap_exposure = 0.92
+		e.adjustment_enabled = true
+		e.adjustment_contrast = 1.1
+		e.adjustment_saturation = 1.06
+	e.glow_intensity = 0.35
+	e.glow_bloom = 0.04
+	e.glow_hdr_threshold = 1.0
+	e.ssao_radius = 0.9                  # soft shade where things meet
+	e.ssao_intensity = 1.8
+	e.ssao_light_affect = 0.25
+	e.ssil_radius = 4.0                  # light that bounces off things nearby
+	e.ssil_intensity = 0.8
+	e.volumetric_fog_density = 0.005     # sunbeams between the trees
+	e.volumetric_fog_anisotropy = 0.55
+	e.volumetric_fog_length = 48
+	e.volumetric_fog_ambient_inject = 0.0
+	sun.light_volumetric_fog_energy = 1.1
 	var we := WorldEnvironment.new()
 	we.environment = e
+	if beams: we.set_meta("beams", true)
+	if dim < 0.1: we.set_meta("night", true)
 	g.add_child(we)
+	Gfx.mark(we, "env")
 	return sun.basis.z
 
 ## Everything that is only for the eye: plants, light, sky, mist and animals.
 static func decorate(g: Node3D, map: int) -> void:
 	var rnd := RandomNumberGenerator.new()
-	rnd.seed = map
+	rnd.seed = 1 if map == 6 else map      # the same forest
 	match map:
-		1:
-			var fog := Color(0.47, 0.57, 0.5)
-			var way := light(g, fog, 0.017, Vector3(-48, 35, 0), Color(1, 0.93, 0.76), 1.25, Color(0.62, 0.76, 0.78))
-			Scenery.sky(g, {low = fog, high = Color(0.42, 0.6, 0.62), hill = Color(0.12, 0.24, 0.2), way = way, tall = 0.34, woods = 1.0, clouds = 0.3})
+		1, 6:
+			var late := dark(map)
+			var fog := Color(0.012, 0.018, 0.03) if late else Color(0.47, 0.57, 0.5)
+			var way: Vector3
+			if late:
+				way = light(g, fog, 0.035, Vector3(-48, 35, 0), Color(0.55, 0.7, 1), 0.05, Color(0.4, 0.55, 0.9), 0.045)
+				Scenery.sky(g, {low = fog, high = Color(0.02, 0.035, 0.07), hill = Color(0.008, 0.013, 0.02), sun = Color(0.1, 0.13, 0.18), way = way, tall = 0.34, woods = 1.0, clouds = 0.5, night = 1.0})
+			else:
+				way = light(g, fog, 0.017, Vector3(-48, 35, 0), Color(1, 0.93, 0.76), 1.25, Color(0.62, 0.76, 0.78), 0.55, true)
+				Scenery.sky(g, {low = fog, high = Color(0.42, 0.6, 0.62), hill = Color(0.12, 0.24, 0.2), way = way, tall = 0.34, woods = 1.0, clouds = 0.3})
 			for i in 38:       # more forest behind the first trees
 				var t := i * TAU / 38 + rnd.randf_range(-0.04, 0.04)
 				Scenery.tree(g, Vector3(cos(t), 0, sin(t)) * rnd.randf_range(37, 50), 0.7, rnd.randf_range(15, 24), i % 9 == 4, false)
 			var far := Scenery.put(g, slab(Vector3(130, 0.5, 130)), look("grass", GRASS), Vector3(0, -0.4, 0), false)
 			far.layers = 2
-			Scenery.scatter(g, [["grass", 12000, 0.4, 0.55, 1.15], ["fern", 1100, 0.72, 0.6, 1.15], ["bilberry", 1700, 0.5, 0.6, 1.2], ["berry", 500, 0.6, 0.7, 1.2], ["flower", 420, 0.8, 0.8, 1.2], ["mushroom", 190, 0.6, 0.8, 1.6], ["twig", 900, 0.2, 0.7, 1.3], ["cone", 700, 0.3, 0.8, 1.2], ["fallen", 900, 0.4, 0.8, 1.3], ["pebble", 500, 0.5, 0.4, 1.3]], 4)
+			Scenery.scatter(g, [["grass", 12000, 0.4, 0.55, 1.15], ["fern", 1100, 0.72, 0.6, 1.15], ["bilberry", 1700, 0.5, 0.6, 1.2], ["berry", 500, 0.6, 0.7, 1.2], ["flower", 420, 0.8, 0.8, 1.2], ["mushroom", 190, 0.6, 0.8, 1.6], ["twig", 900, 0.2, 0.7, 1.3], ["cone", 700, 0.3, 0.8, 1.2], ["fallen", 900, 0.4, 0.8, 1.3], ["pebble", 500, 0.5, 0.4, 1.3], ["moss", 1500, 0.5, 0.7, 1.6], ["sorrel", 1500, 0.55, 0.8, 1.5], ["seedling", 130, 0.6, 0.6, 1.3], ["cobble", 60, 0.6, 0.3, 0.8]], 4)
+			Scenery.skirt(g, [["fern", 0.7], ["moss", 1.8], ["sorrel", 1.2], ["pebble", 0.7], ["mushroom", 0.4], ["bilberry", 0.6]], [["moss", 1.6], ["grass", 0.7], ["sorrel", 0.8], ["cone", 0.4]], 5)
 			var beams := []
 			for i in 9: beams.append(Vector3(rnd.randf_range(-19, 19), 0, rnd.randf_range(-19, 19)))
+			if late:            # only some small fireflies
+				Scenery.mist(g, Vector3(0, 0.55, 0), Vector2(75, 75), Color(0.03, 0.045, 0.07, 0.4), 0.01)
+				Scenery.motes(g, "glow", 26, Vector3(0, 1.2, 0), Vector3(22, 0.9, 22), 0.05, Color(0.6, 0.85, 0.3, 0.5), Vector3(0.15, 0.08, 0.1), 6, true, 180)
+				return
 			Scenery.shafts(g, beams, way, Color(1, 0.92, 0.62, 0.2))
 			Scenery.mist(g, Vector3(0, 0.55, 0), Vector2(75, 75), Color(0.72, 0.82, 0.74, 0.3), 0.01)
 			Scenery.motes(g, "glow", 90, Vector3(0, 2.4, 0), Vector3(22, 2.2, 22), 0.07, Color(1, 0.9, 0.5, 0.8), Vector3(0.12, 0.08, 0.05), 9, true, 180)
@@ -348,7 +380,8 @@ static func decorate(g: Node3D, map: int) -> void:
 			var way := light(g, fog, 0.005, Vector3(-32, 48, 0), Color(1, 0.9, 0.74), 1.25, Color(0.66, 0.76, 0.95))
 			Scenery.sky(g, {low = fog, high = Color(0.26, 0.47, 0.75), hill = Color(0.2, 0.29, 0.42), way = way, tall = 0.42, snow = 1.0, clouds = 0.85})
 			Scenery.mist(g, Vector3(0, -8, 0), Vector2(230, 230), Color(0.93, 0.96, 1, 0.9), 0.008)
-			Scenery.scatter(g, [["grass", 3200, 0.72, 0.45, 0.9], ["heather", 2300, 0.68, 0.7, 1.4], ["bilberry", 600, 0.8, 0.5, 0.8], ["pebble", 2600, 0.45, 0.35, 1.7]], 6, 20.0)
+			Scenery.scatter(g, [["grass", 3200, 0.72, 0.45, 0.9], ["heather", 2300, 0.68, 0.7, 1.4], ["bilberry", 600, 0.8, 0.5, 0.8], ["pebble", 2600, 0.45, 0.35, 1.7], ["moss", 1100, 0.6, 0.6, 1.3], ["cobble", 170, 0.55, 0.3, 0.9]], 6, 20.0)
+			Scenery.skirt(g, [["pebble", 2.2], ["cobble", 0.35], ["heather", 0.6], ["moss", 1.2], ["grass", 0.6]], [["moss", 0.8], ["pebble", 0.4]], 7)
 			for p in [Vector3(-11, 2.2, 3.9), Vector3(17.8, 0, 1.0), Vector3(-16, 0, 12.0)]: cairn(g, p)
 			Scenery.motes(g, "soft", 130, Vector3(-6, 4, 0), Vector3(26, 5, 22), 0.07, Color(1, 1, 1, 0.9), Vector3(3.2, -0.7, 0.8), 7)
 			Scenery.birds(g, Vector3(0, 21, 0), 3, 24)
@@ -361,7 +394,17 @@ static func decorate(g: Node3D, map: int) -> void:
 			for i in 22: Scenery.tree(g, Vector3(-28.5 + rnd.randf_range(-1.5, 1.2), 12.9, -28 + i * 2.7) if absf(i - 10.4) > 2 else Vector3(-34, 11, i * 2.7 - 28), 0.4, rnd.randf_range(6, 11), i % 4 == 0)
 			for i in 26: Scenery.tree(g, Vector3(-24 + i * 1.9, 0, rnd.randf_range(29, 37) * (1 if i % 2 else -1)), 0.6, rnd.randf_range(13, 20), i % 6 == 1, false)
 			for s in [-1, 1]: Scenery.put(g, slab(Vector3(50, 4, 24)), look("grass", GRASS), Vector3(0, -2.02, 34 * s), false)
-			Scenery.scatter(g, [["grass", 11000, 0.3, 0.55, 1.2], ["fern", 480, 0.75, 0.6, 1.05], ["flower", 1100, 0.65, 0.8, 1.3], ["bilberry", 700, 0.65, 0.6, 1.1], ["fireweed", 420, 0.88, 0.6, 1.0], ["fallen", 900, 0.45, 0.8, 1.3], ["twig", 350, 0.4, 0.6, 1.1], ["pebble", 700, 0.5, 0.4, 1.4]], 8)
+			Scenery.scatter(g, [["grass", 11000, 0.3, 0.55, 1.2], ["fern", 480, 0.75, 0.6, 1.05], ["flower", 1100, 0.65, 0.8, 1.3], ["bilberry", 700, 0.65, 0.6, 1.1], ["fireweed", 420, 0.88, 0.6, 1.0], ["fallen", 900, 0.45, 0.8, 1.3], ["twig", 350, 0.4, 0.6, 1.1], ["pebble", 700, 0.5, 0.4, 1.4], ["moss", 900, 0.6, 0.7, 1.5], ["sorrel", 1300, 0.55, 0.8, 1.5], ["seedling", 90, 0.7, 0.6, 1.2]], 8)
+			Scenery.skirt(g, [["fern", 0.6], ["moss", 1.6], ["pebble", 1.0], ["sorrel", 1.0], ["flower", 0.7], ["bilberry", 0.5]], [["moss", 1.4], ["grass", 0.8], ["flower", 0.4]], 9)
+			var bank := {cobble = [], pebble = [], reed = [], grass = []}      # both sides of the river
+			for i in 620:
+				var side := 1 if i % 2 else -1
+				var what: String = ["cobble", "pebble", "pebble", "grass", "reed"][i % 5 if i % 5 < 4 or i % 3 == 0 else 1]
+				var z: float = {cobble = rnd.randf_range(5.9, 7.4), pebble = rnd.randf_range(5.8, 7.9), reed = rnd.randf_range(6.1, 6.7), grass = rnd.randf_range(7.4, 8.2)}[what]
+				bank[what].append(Transform3D(Basis(Vector3.UP, rnd.randf() * TAU).scaled(Vector3.ONE * rnd.randf_range(0.45, 1.05)), Vector3(rnd.randf_range(-23, 20), minf(0, -1.5 + (z - 5) * 0.4918) - 0.03, z * side)))
+			for i in 760:           # grass hanging over the edge
+				bank.grass.append(Transform3D(Basis(Vector3.UP, rnd.randf() * TAU).scaled(Vector3.ONE * rnd.randf_range(0.45, 0.95)), Vector3(rnd.randf_range(-24, 21), -0.03, rnd.randf_range(8.0, 8.7) * (1 if i % 2 else -1))))
+			for what in bank: Scenery.grow(g, what, bank[what])
 			Scenery.motes(g, "soft", 44, Vector3(-22.6, -0.2, 0), Vector3(0.7, 0.4, 4.6), 2.4, Color(0.93, 0.98, 1, 0.42), Vector3(1.3, 1.0, 0), 2.6)
 			Scenery.motes(g, "soft", 26, Vector3(22.4, -1.6, 0), Vector3(0.8, 0.6, 6), 2.2, Color(0.93, 0.98, 1, 0.3), Vector3(0.8, 0.7, 0), 3)
 			Scenery.motes(g, "glow", 40, Vector3(0, 1.6, 0), Vector3(22, 1.2, 20), 0.05, Color(1, 0.95, 0.7, 0.7), Vector3(0.15, 0.05, 0.1), 8, true, 180)
@@ -391,7 +434,8 @@ static func decorate(g: Node3D, map: int) -> void:
 				if Scenery.free_ground_far(p, 1.0): lilies.append(Transform3D(Basis(Vector3.UP, rnd.randf() * TAU).scaled(Vector3.ONE * rnd.randf_range(0.7, 1.3)), p))
 			Scenery.crowd(g, Scenery.plant("reed"), reeds)
 			Scenery.crowd(g, Scenery.plant("lily"), lilies)
-			Scenery.scatter(g, [["grass", 12000, 0.15, 0.55, 1.15], ["flower", 900, 0.6, 0.8, 1.2], ["heather", 700, 0.72, 0.7, 1.1], ["bilberry", 700, 0.65, 0.6, 1.0], ["fireweed", 260, 0.8, 0.55, 0.9], ["fallen", 1300, 0.4, 0.8, 1.3], ["pebble", 800, 0.45, 0.4, 1.3]], 10)
+			Scenery.scatter(g, [["grass", 12000, 0.15, 0.55, 1.15], ["flower", 900, 0.6, 0.8, 1.2], ["heather", 700, 0.72, 0.7, 1.1], ["bilberry", 700, 0.65, 0.6, 1.0], ["fireweed", 260, 0.8, 0.55, 0.9], ["fallen", 1300, 0.4, 0.8, 1.3], ["pebble", 800, 0.45, 0.4, 1.3], ["moss", 900, 0.6, 0.7, 1.4], ["sorrel", 900, 0.6, 0.8, 1.4]], 10)
+			Scenery.skirt(g, [["moss", 1.6], ["pebble", 1.4], ["heather", 0.5], ["grass", 0.8]], [["moss", 1.2], ["grass", 0.5]], 11)
 			Scenery.mist(g, Vector3(0, 0.35, 0), Vector2(130, 130), Color(0.95, 0.92, 0.89, 0.34), 0.012)
 			Scenery.motes(g, "glow", 60, Vector3(0, 1.4, 0), Vector3(22, 1.2, 22), 0.06, Color(1, 0.86, 0.5, 0.8), Vector3(0.15, 0.06, 0.1), 8, true, 180)
 			Scenery.nokken(g, Vector3(25.5, -0.3, 27), 0.0)

@@ -4,6 +4,7 @@ extends SceneTree
 var dice := RandomNumberGenerator.new()
 var px: PackedFloat32Array      # shade red green blue, cover
 var size := 1024
+var zoom := 1.0                 # strokes are given for a picture of 1024, and painted this much larger
 
 func _init() -> void:
 	dice.seed = 4
@@ -23,7 +24,9 @@ func start(n: int) -> void:
 
 ## A stroke that gets thinner. Stays inside its own quarter of the picture when `box` is given.
 func stroke(a: Vector2, b: Vector2, w0: float, w1: float, c: Color, box := Rect2i(), wrap := false) -> void:
-	var steps := maxi(1, int(a.distance_to(b) * 1.3))
+	a *= zoom; b *= zoom; w0 *= zoom; w1 *= zoom
+	box = Rect2i(box.position * int(zoom), box.size * int(zoom))
+	var steps := maxi(1, int(a.distance_to(b) * (1.3 if zoom < 2 else 0.8)))
 	for i in steps + 1:
 		var t := float(i) / steps
 		var p := a.lerp(b, t)
@@ -41,17 +44,23 @@ func stroke(a: Vector2, b: Vector2, w0: float, w1: float, c: Color, box := Rect2
 				px[j + 3] = maxf(px[j + 3], k * c.a)
 
 func leaves() -> void:
-	start(1024)
+	start(2048)
+	zoom = 2.0
 	# a spruce bough, pointing up the picture from the bottom
 	var box := Rect2i(2, 2, 508, 508)
-	for i in 30:
-		var t := i / 30.0
+	for i in 34:
+		var t := i / 34.0
 		var root := Vector2(256 + sin(t * 5) * 5, 506 - t * 440)
 		var s := -1.0 if i % 2 else 1.0
 		var long := 235.0 * sin(PI * (0.2 + 0.76 * t)) * R(0.8, 1.05)
 		var way := Vector2(s * 0.86, -0.52 - 0.3 * t).normalized()
 		twig(root, way, long, box)
 	twig(Vector2(256, 506), Vector2(0, -1), 495, box)
+	# a few hanging side twigs, so the edge is not so even
+	for i in 16:
+		var t := R(0.05, 0.8)
+		var s := -1.0 if i % 2 else 1.0
+		twig(Vector2(256 + s * R(40, 150) * (1 - t * 0.6), 506 - t * 440 - R(20, 60)), Vector2(s * R(0.3, 0.8), -0.7).normalized(), R(35, 75), box)
 	# birch: thin twigs with many small leaves
 	box = Rect2i(514, 2, 508, 508)
 	for i in 21:
@@ -59,14 +68,14 @@ func leaves() -> void:
 		var from := Vector2(768, 256)
 		var to := from + Vector2.from_angle(a) * R(150, 235)
 		stroke(from, to, 2.4, 1.0, Color(0.35, 0.22, 0.14), box)
-		for k in 15:
+		for k in 24:
 			var p := from.lerp(to, R(0.12, 1.0)) + Vector2(R(-20, 20), R(-20, 20))
 			var way := Vector2.from_angle(a + R(-1.3, 1.3))
 			var g := R(0.6, 1.0)
 			var c := Color(g, g, g * R(0.75, 1.0))
-			var l := R(24, 36)
-			stroke(p, p + way * l * 0.45, 4, 10, c, box)
-			stroke(p + way * l * 0.45, p + way * l, 10, 0.5, c * 0.97, box)
+			var l := R(17, 28)
+			stroke(p, p + way * l * 0.45, 3, 7.5, c, box)
+			stroke(p + way * l * 0.45, p + way * l, 7.5, 0.4, c * 0.97, box)
 			stroke(p, p + way * l * 0.85, 0.9, 0.4, Color(c.r * 0.72, c.g * 0.74, c.b * 0.7), box)
 	# a fern frond
 	box = Rect2i(2, 514, 508, 508)
@@ -85,7 +94,7 @@ func leaves() -> void:
 	stroke(Vector2(256, 1020), Vector2(256, 525), 4, 1, Color(0.6, 0.55, 0.35), box)
 	# grass
 	box = Rect2i(514, 514, 508, 508)
-	for i in 95:
+	for i in 170:
 		var x := 768 + R(-150, 150)
 		var h := R(170, 470) * (1 - absf(x - 768) / 380)
 		var bend := R(-0.4, 0.4) + (x - 768) / 420
@@ -94,7 +103,7 @@ func leaves() -> void:
 		for k in 7:
 			var t := (k + 1) / 7.0
 			var q := Vector2(x + bend * h * t * t, 1021 - h * t * (1 - 0.12 * absf(bend) * t))
-			stroke(p, q, 4.6 * (1 - t * 0.85 + 0.12), 4.6 * (1 - t) + 0.5, Color(g, g, g * 0.8) * (0.55 + 0.45 * t), box)
+			stroke(p, q, 2.9 * (1 - t * 0.85 + 0.12), 2.9 * (1 - t) + 0.3, Color(g, g, g * 0.8) * (0.55 + 0.45 * t), box)
 			p = q
 	var im := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	for y in size:
@@ -104,15 +113,16 @@ func leaves() -> void:
 			im.set_pixel(x, y, Color(px[j], px[j + 1], px[j + 2], a) if a > 0.02 else Color(0.62, 0.62, 0.55, 0))
 	im.generate_mipmaps()
 	save(im, "leaves")
+	zoom = 1.0
 
 func twig(root: Vector2, way: Vector2, long: float, box: Rect2i) -> void:
-	stroke(root, root + way * long, 2.6, 1.0, Color(0.42, 0.3, 0.2), box)
-	for k in int(long / 3.4):
-		var t := k * 3.4 / long
+	stroke(root, root + way * long, 2.0, 0.8, Color(0.42, 0.3, 0.2), box)
+	for k in int(long / 2.3):
+		var t := k * 2.3 / long
 		for e in [-1.0, 1.0]:
-			var d := way.rotated(e * R(0.55, 0.95))
-			var g := lerpf(0.5, 1.0, t * 0.75 + R(0, 0.25))
-			stroke(root + way * long * t, root + way * long * t + d * R(13, 21) * (1.1 - 0.4 * t), 1.5, 0.6, Color(g * 0.95, g, g * 0.85), box)
+			var d := way.rotated(e * R(0.5, 1.0))
+			var g := lerpf(0.35, 1.0, clampf(t * 0.6 + R(0, 0.4), 0, 1))
+			stroke(root + way * long * t, root + way * long * t + d * R(6, 12.5) * (1.1 - 0.35 * t), 0.8, 0.35, Color(g * 0.95, g, g * 0.85), box)
 
 ## The forest floor from above: moss and grass, or old needles, bark and small stones.
 func mat(what: String, n: int) -> void:

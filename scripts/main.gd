@@ -7,9 +7,26 @@ var panel: Control = null
 var status: Label = null
 var list: VBoxContainer = null
 var stage: Stage = null
+var fps: Label
 
 func _ready() -> void:
 	add_child(layer)
+	fps = label(self, "", 17, Color(0.8, 1, 0.7))
+	fps.add_theme_constant_override("outline_size", 6)
+	fps.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	var top := CanvasLayer.new()          # above every menu
+	top.layer = 20
+	add_child(top)
+	fps.reparent(top, false)
+	fps.position = Vector2(12, 6)
+	fps.process_mode = PROCESS_MODE_ALWAYS
+	var beat := Timer.new()
+	beat.wait_time = 0.5
+	beat.autostart = true
+	beat.process_mode = PROCESS_MODE_ALWAYS
+	beat.timeout.connect(show_fps)
+	add_child(beat)
+	show_fps()
 	if Updater.finishing():
 		label(box("Trees and Trolls"), "Putting the new version in place...", 24)
 		Updater.finish()
@@ -38,6 +55,10 @@ func _ready() -> void:
 		title()
 	if Cfg.args.has("check"):
 		add_child(load("res://tests/check.gd").new())
+
+func show_fps() -> void:
+	fps.visible = Cfg.fps_show
+	fps.text = "%d FPS" % Engine.get_frames_per_second()
 
 func begin(mode: int, size: int, server: bool, training := false, map := -1) -> void:
 	clear_panel()
@@ -329,9 +350,9 @@ func big_button(to: Node, t: String, f: Callable) -> void:
 func match_choices(v: VBoxContainer) -> void:
 	choices(v, "Mode", Cfg.MODES, Cfg.mode, func(i): Cfg.mode = i)
 	choices(v, "Fighters", ["2", "3", "4"], Cfg.size - 2, func(i): Cfg.size = i + 2)
-	choices(v, "Map", Arena.MAPS, Cfg.map, func(i):
-		Cfg.map = i
-		if stage: stage.set_map(i), 2)
+	choices(v, "Map", Arena.PICK.map(func(m): return Arena.MAPS[m]), Arena.PICK.find(Cfg.map), func(i):
+		Cfg.map = Arena.PICK[i]
+		if stage: stage.set_map(Cfg.map), 2)
 	label(v, "Bots fill the empty places. A duel is always two.", 16, Ui.PALE)
 
 func play() -> void:
@@ -466,12 +487,26 @@ func slider(to: Node, name_text: String, lo: float, hi: float, now: float, f: Ca
 	s.value_changed.connect(func(x): f.call(x); show.call(x))
 
 func settings(v: Node) -> void:
+	var h := row(v, "Graphics")
+	var s := HSlider.new()
+	s.max_value = Gfx.LEVELS.size() - 1
+	s.value = Cfg.gfx
+	s.tick_count = Gfx.LEVELS.size()
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(s)
+	var n := label(h, Gfx.NAMES[Cfg.gfx], 18)
+	n.custom_minimum_size.x = 80
+	s.value_changed.connect(func(x):
+		Gfx.use(int(x), get_tree())
+		n.text = Gfx.NAMES[Cfg.gfx])
+	choices(v, "Frame limit", ["40 FPS", "60 FPS", "120 FPS"], [40, 60, 120].find(Cfg.fps_max), func(i): Cfg.fps_max = [40, 60, 120][i]; Gfx.pace())
 	slider(v, "Volume", 0, 1, Cfg.volume, func(x): Cfg.volume = x; Sfx.volume(); Sfx.play("click"))
 	slider(v, "Camera shake", 0, 1, Cfg.shake, func(x): Cfg.shake = x)
 	slider(v, "Head movement", 0, 1, Cfg.sway, func(x): Cfg.sway = x)
 	slider(v, "Mouse speed", 0.1, 4, Cfg.sens, func(x): Cfg.sens = x)
 	slider(v, "Stick speed", 0.2, 3, Cfg.stick, func(x): Cfg.stick = x)
-	for o in [["Controller rumble", Cfg.rumble, func(on): Cfg.rumble = on], ["Rich scenery (turn off on a slow computer; from the next map)", Cfg.rich, func(on): Cfg.rich = on], ["Look for updates when the game starts", Cfg.news, func(on): Cfg.news = on]]:
+	for o in [["Controller rumble", Cfg.rumble, func(on): Cfg.rumble = on], ["Show FPS (frames per second)", Cfg.fps_show, func(on): Cfg.fps_show = on; show_fps()], ["Look for updates when the game starts", Cfg.news, func(on): Cfg.news = on]]:
 		var r := CheckButton.new()
 		r.text = o[0]
 		r.button_pressed = o[1]
@@ -479,6 +514,6 @@ func settings(v: Node) -> void:
 		r.toggled.connect(o[2])
 		v.add_child(r)
 	var c := Color(0.8, 0.88, 0.8)
-	label(v, "Keyboard: WASD move, Space jump, Shift dodge, left mouse attack, right mouse block, Q E R abilities, F ultimate, Esc menu.", 16, c)
-	label(v, "Controller: left stick move, right stick look, A jump, B dodge, RT attack, LT block, X Y RB abilities, LB ultimate, Start menu.", 16, c)
+	label(v, "Keyboard: WASD move, Space jump, Shift dodge, left mouse attack, right mouse block, Q E R abilities, F ultimate, T torch, Esc menu.", 16, c)
+	label(v, "Controller: left stick move, right stick look, A jump, B dodge, RT attack, LT block, X Y RB abilities, LB ultimate, D-pad up torch, Start menu.", 16, c)
 	label(v, "Specials: attack while falling for a ground slam, harder from higher up (shooters must look down). Attack while dodging forward for a dash attack.", 16, Color(1, 0.88, 0.6))

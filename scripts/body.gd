@@ -37,6 +37,8 @@ var drift := Vector3.ZERO    # our speed a moment ago; the difference is how har
 var running := false
 var stride := 0.0
 var own := false
+var known := true            # false: somewhere in the dark, so no name above the head
+var torch: Torch = null
 
 static func part(to: Node3D, mesh: Mesh, at: Vector3, col: Color, rot := Vector3.ZERO) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
@@ -113,10 +115,28 @@ func build(fighter: Fighter) -> void:
 	tag.pixel_size = 0.007
 	tag.outline_size = 10
 	add_child(tag)
-	shield = part(self, ball(float(f.def.radius) + 0.45, 1.5), Vector3(0, float(f.def.height) * 0.5, 0), Color(0.6, 0.85, 1, 0.14))
+	var smooth := ball(float(f.def.radius) + 0.45, 1.5)
+	smooth.radial_segments = 48
+	smooth.rings = 24
+	shield = part(self, smooth, Vector3(0, float(f.def.height) * 0.5, 0), Color(0.6, 0.85, 1, 0.14))
 	shield.material_override = Fx.shader("shield", Color(0.6, 0.85, 1))
 	shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shield.visible = false
+
+## The torch, made the first time it is lit.
+func light_up(on: bool) -> void:
+	if on and torch == null:
+		torch = Torch.new(f.def.side == "tree", true)
+		torch.scale = Vector3.ONE * (1.25 if f.big() else 1.0)
+		add_child(torch)
+		hold_torch()
+	if torch: torch.visible = on
+
+func hold_torch() -> void:
+	var elbow := bones.get_bone_global_pose(FOREL)
+	var arm: Vector3 = bones.get_bone_rest(FOREL).origin          # from shoulder to elbow; the forearm is about as long
+	torch.position = elbow * (arm * 0.95 + Vector3(0, 0, -0.1))
+	torch.basis = Basis.from_euler(Vector3(-0.25, 0, 0.12)).scaled(torch.scale)
 
 ## The world says an action went off: show it.
 func release(a: int, i: int) -> void:
@@ -171,7 +191,10 @@ func update(dt: float, at: Vector3, colour: Color) -> void:
 		for m in find_children("*", "MeshInstance3D", true, false):
 			m.transparency = ghost
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if ghost > 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	tag.visible = f.veil <= 0
+	tag.visible = f.veil <= 0 and known
+	light_up(f.shines())
+	if torch: torch.burn(dt, f.shines())
+	paint.set_shader_parameter("eyes", 1.0 if known else 0.06)
 	if f.alive:
 		cues(troll, big)
 	swing = maxf(0, swing - dt * 3.6)
@@ -234,6 +257,7 @@ func limbs(dt: float, pace: float, push: Vector3) -> void:
 		if f.act != 0:
 			goal = pose(f.act, f.combo, s, false)
 			goal.y = 1.25 if goal.x < 2 else 0.6
+		if s < 0 and torch and torch.visible and not go and f.act == 0: goal = Vector3(0.75, 0.95, -0.3)
 		if f.blocking: goal = Vector3(1.0, 1.5, -0.35 * s)
 		if f.carry > 0: goal = Vector3(2.0, 0.25, 0.05 * s)
 		if f.fly_t > 0 and f.act == 0 and not go: goal = Vector3(0.2, 0.2, 1.4 * s + sin(life * 14) * 0.2 * s)
@@ -267,6 +291,7 @@ func limbs(dt: float, pace: float, push: Vector3) -> void:
 	blink -= dt
 	if blink < -0.12: blink = randf_range(1.5, 5)
 	paint.set_shader_parameter("blink", 1.0 if blink < 0 or f.stun > 0.2 else 0.0)
+	if torch: hold_torch()
 	turn(TAIL, 0.15 * sin(life * 1.3) + 0.3 * amount, 0.45 * sin(life * 2.1) + 0.4 * walk)
 
 ## Sounds that follow from what the fighter is doing. Rivals can be heard getting ready to hit.

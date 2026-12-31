@@ -2,11 +2,11 @@ class_name Controls
 extends RefCounted
 ## Turns keyboard, mouse and controller into one command per tick. Quick taps are remembered
 ## for a moment, so pressing slightly too early still works.
-const KEEP := {Fighter.JUMP: 0.12, Fighter.DODGE: 0.2, Fighter.ATTACK: 0.22, Fighter.A1: 0.25, Fighter.A2: 0.25, Fighter.A3: 0.25, Fighter.ULT: 0.25}
-const KEYS := {KEY_SPACE: Fighter.JUMP, KEY_SHIFT: Fighter.DODGE, KEY_Q: Fighter.A1, KEY_E: Fighter.A2, KEY_R: Fighter.A3, KEY_F: Fighter.ULT}
+const KEEP := {Fighter.JUMP: 0.12, Fighter.DODGE: 0.2, Fighter.ATTACK: 0.22, Fighter.A1: 0.25, Fighter.A2: 0.25, Fighter.A3: 0.25, Fighter.ULT: 0.25, Fighter.TORCH: 0.2}
+const KEYS := {KEY_SPACE: Fighter.JUMP, KEY_SHIFT: Fighter.DODGE, KEY_Q: Fighter.A1, KEY_E: Fighter.A2, KEY_R: Fighter.A3, KEY_F: Fighter.ULT, KEY_T: Fighter.TORCH}
 const WALK := {KEY_W: Fighter.FWD, KEY_S: Fighter.BACK, KEY_A: Fighter.LEFT, KEY_D: Fighter.RIGHT}
 const BUTTONS := {JOY_BUTTON_A: Fighter.JUMP, JOY_BUTTON_B: Fighter.DODGE, JOY_BUTTON_X: Fighter.A1, JOY_BUTTON_Y: Fighter.A2,
-	JOY_BUTTON_RIGHT_SHOULDER: Fighter.A3, JOY_BUTTON_LEFT_SHOULDER: Fighter.ULT}
+	JOY_BUTTON_RIGHT_SHOULDER: Fighter.A3, JOY_BUTTON_LEFT_SHOULDER: Fighter.ULT, JOY_BUTTON_DPAD_UP: Fighter.TORCH}
 var yaw := 0.0
 var pitch := 0.0
 var early := {}          # bit -> seconds left
@@ -77,7 +77,7 @@ func command(f: Fighter, dt: float) -> Array:
 		if now:
 			bits |= b
 		early[b] -= dt
-		var used: bool = b in [Fighter.JUMP, Fighter.DODGE] and now
+		var used: bool = b in [Fighter.JUMP, Fighter.DODGE, Fighter.TORCH] and now
 		if used or early[b] <= 0 or (f and f.act != 0 and b not in [Fighter.JUMP, Fighter.DODGE]):
 			early.erase(b)
 	return [bits, yaw, pitch]

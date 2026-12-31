@@ -18,7 +18,8 @@ void fragment() {
 	float lod = textureQueryLod(leaves, UV).x;
 	ALPHA = t.a * (1.0 + max(0.0, lod) * 0.13);      // keeps its fullness far away
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
-	ALBEDO = COLOR.rgb * t.rgb * 1.5 * tone;
+	ALBEDO = COLOR.rgb * t.rgb * 1.3 * tone;
+	BACKLIGHT = COLOR.rgb * 0.12;
 	NORMAL = normalize(vn);
 	ROUGHNESS = 1.0;
 }

@@ -131,6 +131,8 @@ func _draw() -> void:
 			text(r.position + Vector2(59, 28), (PAD[i] if Cfg.pad else KEYS[i]) if ready else ("%.0f" % ceilf(left) if i < 3 else "%d%%" % int(me.ult)), 24, Color.WHITE if ready else Color(0.7, 0.7, 0.7))
 			text(r.position + Vector2(59, 54), d.name, 15 if (d.name as String).length() < 15 else 13)
 		text(Vector2(size.x - 280, size.y - 108), "Dodge ready" if me.dodge_cd <= 0 else "Dodge %.1f" % me.dodge_cd, 16, Color.WHITE if me.dodge_cd <= 0 else Color(0.7, 0.7, 0.7))
+		if Arena.dark(w.map):
+			text(Vector2(size.x - 280, size.y - 134), "%s  Torch: %s" % ["D-pad up" if Cfg.pad else "T", "lit, everyone sees you" if me.torch else "out, you are hard to see"], 16, Color(1, 0.8, 0.45) if me.torch else Color(0.6, 0.72, 0.95))
 	elif w.phase == World.FIGHT and not w.training:
 		text(Vector2(c.x, size.y - 60), "Watching %s. You fight again next round." % (v.watch.pname if v.watch else "the fight"), 22)
 	for m in marks:
@@ -152,7 +154,7 @@ func _draw() -> void:
 		if big_t > 0:
 			text(Vector2(c.x, c.y + 90), big, 28)
 		return
-	if hint > 0 and w.map in [1, 2, 3, 4]:
+	if hint > 0 and w.map in [1, 2, 3, 4, 6]:
 		text(Vector2(c.x, c.y + 60), Arena.MAPS[w.map], 34, Color(1, 0.95, 0.8, minf(1, hint)))
 		text(Vector2(c.x, c.y + 92), Arena.HINTS[w.map], 20, Color(1, 1, 1, minf(1, hint)))
 	# Scores

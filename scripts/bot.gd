@@ -12,26 +12,58 @@ var err := Vector2.ZERO
 var seen := -1
 var charge := 0.0
 var away := 0.0
+var goal := Vector3.INF     # where to look for somebody in the dark
+var mood := 0.0             # until we change our mind about the torch
+var sneaky := false
 
 func _init(fighter: Fighter) -> void:
 	f = fighter
 
 func command(w, dt: float) -> Array:
+	var c := decide(w, dt)
+	if Arena.dark(w.map):      # some of the time without a torch
+		mood -= dt
+		if mood <= 0:
+			mood = randf_range(6, 14)
+			sneaky = randf() < 0.45
+		if f.torch == sneaky: c[0] |= Fighter.TORCH
+	return c
+
+## Nobody in sight: go where we last saw somebody, then wander.
+func search(w, dt: float) -> Array:
+	var to := goal - f.global_position
+	if goal == Vector3.INF or Vector2(to.x, to.z).length() < 2.0:
+		goal = Vector3(randf_range(-17, 17), 0, randf_range(-17, 17))
+		to = goal - f.global_position
+	var y := lerp_angle(f.yaw, atan2(-to.x, -to.z), minf(1, 5 * dt))
+	stuck = stuck + dt if Vector2(f.velocity.x, f.velocity.z).length() < 1.0 else 0.0
+	var bits := int(Fighter.FWD)
+	if stuck > 0.4:
+		stuck = 0.0
+		turn = 0.8
+		strafe = [-1, 1].pick_random()
+		bits |= Fighter.JUMP
+		if randf() < 0.3: goal = Vector3.INF
+	if turn > 0: bits |= Fighter.LEFT if strafe < 0 else Fighter.RIGHT
+	return [bits, y, 0.0]
+
+func decide(w, dt: float) -> Array:
 	think -= dt
 	guard_t -= dt
 	turn -= dt
 	if think <= 0 or target == null or not is_instance_valid(target) or not target.alive:
 		think = randf_range(0.4, 0.9)
 		strafe = [-1, 0, 1].pick_random()
-		err = Vector2(randfn(0, 0.045), randfn(0, 0.03))
+		err = Vector2(randfn(0, 0.045), randfn(0, 0.03)) * (2.0 if f.def.attack.kind == "shot" else 1.0)      # shooting is hard for people too
 		target = null
 		var best := INF
 		for o in w.fighters.values():
-			if w.hostile(f, o) and o.dig_t <= 0 and f.global_position.distance_to(o.global_position) < best:
+			if w.hostile(f, o) and o.dig_t <= 0 and w.seen(f, o) and (o.global_position.distance_to(f.global_position) < 5 or not Arena.dark(w.map) or w.clear(f.eye(), o.middle())) and f.global_position.distance_to(o.global_position) < best:
 				best = f.global_position.distance_to(o.global_position)
 				target = o
 	if target == null:
-		return [0, f.yaw, 0.0]
+		return search(w, dt) if Arena.dark(w.map) else [0, f.yaw, 0.0]
+	goal = target.global_position
 	if f.dig_t > 0:        # chase underground, come up right below
 		var there := target.global_position - f.global_position
 		return [Fighter.FWD | (Fighter.ATTACK if Vector2(there.x, there.z).length() < 2.5 else 0), atan2(-there.x, -there.z), 0.0]

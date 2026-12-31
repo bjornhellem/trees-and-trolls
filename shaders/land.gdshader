@@ -1,7 +1,8 @@
 shader_type spatial;
 // Paint for the ground, rocks, gravel, planks and bark. The pattern lies still in the world. Every texture holds
 // shade, height and slope, and the slopes make bumps that catch the light.
-uniform int kind = 0;          // 0 grass, 1 rock, 2 gravel, 3 planks, 4 bark
+global uniform int detail;
+uniform int kind = 0;          // 0 grass, 1 rock, 2 gravel, 3 planks, 4 bark, 5 sawn wood
 uniform vec3 base : source_color = vec3(0.3);
 uniform vec3 top : source_color = vec3(0.3, 0.4, 0.2);   // moss, or the light side of the grass
 uniform float moss = 0.6;      // how much grows on upward faces
@@ -20,10 +21,16 @@ void vertex() {
 }
 // Shade and height from three sides; the slope is added to b.
 vec2 g(sampler2D t, vec3 p, vec3 n, float s, float deep, inout vec3 b) {
-	if (n.y > 0.93) {
+	if (n.y > (detail == 0 ? 0.6 : 0.93)) {
 		vec4 y = texture(t, p.xz * s);
 		b += vec3(y.b - 0.5, 0.0, y.a - 0.5) * deep;
 		return y.rg;
+	}
+	if (detail == 0) {      // from one side only
+		bool east = abs(n.x) > abs(n.z);
+		vec4 q = texture(t, (east ? p.zy : p.xy) * s);
+		b += (east ? vec3(0.0, q.a - 0.5, q.b - 0.5) : vec3(q.b - 0.5, q.a - 0.5, 0.0)) * deep;
+		return q.rg;
 	}
 	vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
 	vec4 x = texture(t, p.zy * s); vec4 y = texture(t, p.xz * s); vec4 z = texture(t, p.xy * s);
@@ -42,6 +49,12 @@ void fragment() {
 		vec3 bt = vec3(0.0); vec3 bl = vec3(0.0);
 		vec2 grass = g(turf, at, n, 0.62, 1.5, bt);
 		vec2 floor_ = g(litter, at + 1.3, n, 0.5, 1.9, bl);
+		if (detail > 1 && near > 0.0) {      // single straws and needles near your feet
+			vec2 straw = g(turf, at + 5.0, n, 1.7, 0.9 * near, bt);
+			grass.r = mix(grass.r, grass.r * 0.55 + straw.r * 0.55, near * 0.8);
+			vec2 crumb = g(litter, at + 8.0, n, 1.4, 0.9 * near, bl);
+			floor_.r = mix(floor_.r, floor_.r * 0.55 + crumb.r * 0.5, near * 0.7);
+		}
 		float path = smoothstep(0.47, 0.6, big.r + (mid.g - 0.5) * 0.4 + (floor_.g - grass.g) * 0.12);
 		vec3 green = mix(base, top, smoothstep(0.25, 0.75, mid.r * 0.55 + grass.r * 0.5)) * (0.42 + 1.05 * grass.r);
 		vec3 soil = mix(vec3(0.12, 0.08, 0.05), vec3(0.32, 0.22, 0.135), floor_.r) * (0.62 + 0.75 * mid.r);
@@ -79,6 +92,14 @@ void fragment() {
 		vec3 side = wide ? vec3(0.0, 0.0, 1.0) : normalize(cross(vec3(0.0, 1.0, 0.0), n));
 		b += side * ((hair.a - 0.5) * 0.9 * near + (smoothstep(0.1, 0.0, fract(across)) - smoothstep(0.9, 1.0, fract(across))) * -0.6);
 		c = mix(c, top * (0.4 + 1.1 * texture(turf, at.xz * 0.9).r), smoothstep(0.62, 0.7, mid.r + n.y * 0.08) * moss);
+	} else if (kind == 5) {      // year rings, and cracks from the middle
+		float r = length(own.xz);
+		float a = atan(own.x, own.z);
+		float wob = texture(grain, own.xz * 0.35 + at.y).r - 0.5;
+		float ring = 0.5 + 0.5 * sin((r + wob * 0.09) * 150.0);
+		float split = smoothstep(0.03, 0.0, abs(fract(a * 0.95 + wob * 0.25) - 0.5) * r) * smoothstep(0.02, 0.2, r) * step(0.45, texture(grain, vec2(floor(a * 0.95) * 0.37, 0.2)).r);
+		c *= mix(0.62, 1.12, ring) * (0.8 + 0.4 * texture(grain, own.xz * 1.8).r) * mix(1.12, 0.72, smoothstep(0.1, 0.5, r));
+		c = mix(c, vec3(0.07, 0.045, 0.03), max(split, smoothstep(0.02, 0.0, r)));
 	} else {
 		float a = atan(own.x, own.z) * 0.8;
 		vec4 r = texture(grain, vec2(a * 0.75, own.y * 0.05));
