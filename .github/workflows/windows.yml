@@ -1,0 +1,45 @@
+name: Windows check
+# Runs the released Windows game on a real Windows computer: every map, then updating itself. Start it by hand.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download the newest release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern TreesAndTrolls-windows.zip
+          Expand-Archive TreesAndTrolls-windows.zip "play here"
+      - name: Play every map with bots
+        shell: pwsh
+        run: |
+          $bad = $false
+          foreach ($m in 1..4) {
+            $p = Start-Process "play here\TreesAndTrolls.exe" -PassThru -ArgumentList "--headless --log-file $PWD\map$m.log --fixed-fps 60 --quit-after 2500 -- --fresh --practice --map=$m"
+            if (-not $p.WaitForExit(120000)) { "map $m did not finish"; $p.Kill(); $bad = $true }
+            Get-Content "map$m.log"
+            if (Select-String -Path "map$m.log" -Pattern "ERROR" -Quiet) { $bad = $true }
+            "map $m ended with $($p.ExitCode)"
+          }
+          if ($bad) { exit 1 }
+      - name: Update from inside the game
+        shell: pwsh
+        run: |
+          $exe = "play here\TreesAndTrolls.exe"
+          (Get-Item $exe).CreationTime = "2020-01-01"; (Get-Item $exe).LastWriteTime = "2020-01-01"
+          $p = Start-Process $exe -PassThru -ArgumentList "--headless -- --fresh --update-test"
+          $p.WaitForExit(180000) | Out-Null
+          $log = "$env:APPDATA\Godot\app_userdata\Trees and Trolls\update.log"
+          foreach ($i in 1..60) { Start-Sleep 1; if ((Test-Path $log) -and (Select-String -Path $log -Pattern "cleaned up" -Quiet)) { break } }
+          Get-Content $log
+          Get-Process | Where-Object { $_.Path -like "*play here*" } | Select-Object Path
+          Get-Process | Where-Object { $_.Path -like "*play here*" } | Stop-Process -Force
+          Get-ChildItem "play here" | Select-Object Name, Length, LastWriteTime
+          if (-not (Select-String -Path $log -Pattern "cleaned up" -Quiet)) { exit 1 }
+          if ((Get-ChildItem "play here").Count -ne 1) { "something was left behind"; exit 1 }
+          if ((Get-Item $exe).LastWriteTime.Year -eq 2020) { "the game was not replaced"; exit 1 }

@@ -1,0 +1,59 @@
+# Trees and Trolls
+
+A first-person arena brawler for 2-4 players on a local network, built with Godot 4.8. Trolls against living trees, with bots.
+
+![The menu, with a troll in the forest](docs/menu.jpg)
+![The waterfall](docs/waterfall.jpg)
+
+Six fighters, four nature maps, a training ground, bots, LAN play and controller support. Extras (outfits, folk music, more bot levels, party modes) are planned.
+
+## Download
+Get the newest version from [Releases](https://github.com/bjornhellem/trees-and-trolls/releases/latest).
+
+- **Windows** (64-bit): unpack `TreesAndTrolls-windows.zip` and open `TreesAndTrolls.exe`. Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*.
+- **Mac**: unpack `TreesAndTrolls-mac.zip`, move the game to *Applications* and open it. The game is not registered with Apple, so the first time macOS refuses: go to *System Settings > Privacy & Security* and choose *Open Anyway*.
+
+**Updating:** the game looks for a new version when it starts and shows an *Update* button in the main menu. It is also under *Settings and controls*, where the check at start can be turned off. The check asks GitHub for the newest release and sends nothing about you or your game.
+
+## Play
+To play from the source code you need Godot 4.8: double-click `play.command`. Everyone in a game needs the same version.
+Under *Play together*, one player picks *Host a game*; the others pick *Find games*, or type the host's IP address (shown in the host's Esc menu).
+If joining fails, allow the game through the host's firewall (UDP ports 27970 and 27971).
+
+| Keyboard and mouse | Controller | Action |
+|---|---|---|
+| WASD, mouse, Space | left stick, right stick, A | move, look, jump |
+| Shift | B | dodge |
+| Left / right mouse | RT / LT | attack (keep tapping for the combo) / block |
+| Q E R, F | X Y RB, LB | abilities, ultimate |
+| Esc | Start | menu, change fighter, settings |
+
+*Training ground* has a dummy that can stand, block, attack, walk or fight back. Keys 1-5 change fighter, dummy, behaviour and cooldowns, or start over.
+
+Volume, camera shake and head movement (0 is off), mouse and stick speed and rumble are under *Settings*. On a slow computer, turn off *Rich scenery* there.
+
+**Specials:** attack while falling for a ground slam, harder from higher up (shooters must look down). Attack while dodging forward for a dash attack.
+
+First to win three rounds takes the match.
+
+| Map | Hazard |
+|---|---|
+| Deep forest | trees fall where the ground turns red |
+| Mountain ridge | falling off costs 60 health |
+| Waterfall | the river carries you over the falls: 30 health |
+| Misty lake | the water is freezing and slow |
+
+## Develop
+- `data/fighters.json`: every fighter's numbers. `scripts/world.gd`: rules and network sync. `scripts/fighter.gd`: movement and actions.
+- `scripts/controls.gd`: input. `scripts/view.gd` and `scripts/body.gd`: camera, animation and effects.
+- `tools/sculpt.cpp`: the shapes of the fighters and of everything they throw, plant and summon. `tools/bake_models.sh [fighter, thing, or props]` makes everything in `models/` from it (needs clang++). `tests/model_shots.tscn` and `tests/power_shots.tscn` take pictures.
+- `scripts/arena.gd`: what is solid on the maps, and their light. `scripts/scenery.gd`: how trees, rocks, plants, water and sky look. `tests/looks.tscn` (MAPS="1 2 3 4 5") takes pictures.
+- `scripts/main.gd`, `scripts/ui.gd`, `scripts/stage.gd`: the menus, their look, and the forest behind them. `tests/menus.tscn` takes pictures. The lettering is Almendra (SIL Open Font License, `fonts/Almendra-OFL.txt`).
+- `scripts/fx.gd`: the effects. `tests/speed.tscn` measures how fast a busy fight draws.
+- `tools/bake_textures.gd`: paints everything in `textures/` (leaves, moss, forest floor, stone).
+- `tools/bake_sounds.py`: makes everything in `sounds/`.
+- `tests/run.sh`: all tests. `tests/balance.sh`: only the balance table. `tools/export.sh`: Mac and Windows builds.
+- `scripts/updater.gd`: updating from inside the game. A new version is a GitHub release tagged `v1.2.3`, the same as `config/version` in `project.godot`, with the two zip files from `dist/` attached.
+- `godot --path . tests/shots.tscn -- --fresh`: saves screenshots to `shots/`.
+
+What others have made is listed in [CREDITS.md](CREDITS.md).
